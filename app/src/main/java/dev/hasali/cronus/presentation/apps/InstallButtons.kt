@@ -27,13 +27,17 @@ fun TransformingLazyColumnScope.installButtons(
     installed: InstalledApp?,
     state: InstallState?,
     onInstall: () -> Unit,
+    onUninstall: () -> Unit,
     spec: TransformationSpec,
 ) {
     val isInstalling = state != null && state !is InstallState.Failed
     if (isInstalling || installed == null || installed.versionCode < app.version.code) {
         installButton(isUpdate = installed != null, state, onInstall, spec)
     }
-    if (installed != null && !isInstalling) openButton(installed.launchIntent, spec)
+    if (installed != null && !isInstalling) {
+        openButton(installed.launchIntent, spec)
+        if (!installed.isSystemApp) uninstallButton(onUninstall, spec)
+    }
 }
 
 private fun TransformingLazyColumnScope.installButton(
@@ -100,6 +104,23 @@ private fun TransformingLazyColumnScope.openButton(
                     stringResource(if (launchIntent != null) R.string.open else R.string.installed)
                 )
             },
+        )
+    }
+}
+
+private fun TransformingLazyColumnScope.uninstallButton(
+    onUninstall: () -> Unit,
+    spec: TransformationSpec,
+) {
+    item {
+        Button(
+            onClick = onUninstall,
+            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                contentColor = MaterialTheme.colorScheme.error,
+            ),
+            transformation = SurfaceTransformation(spec),
+            label = { Text(stringResource(R.string.uninstall)) },
         )
     }
 }

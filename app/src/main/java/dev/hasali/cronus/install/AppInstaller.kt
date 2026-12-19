@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageInstaller.SessionParams
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Build.VERSION.SDK_INT
 import android.util.Log
@@ -36,7 +37,10 @@ sealed interface InstallState {
     data class Failed(@get:StringRes val reason: Int) : InstallState
 }
 
-/** Downloads apps from the repositories and installs them with the system's package installer. */
+/**
+ * Downloads apps from the repositories and installs them with the system's package installer, which
+ * also uninstalls them.
+ */
 class AppInstaller(
     private val context: Context,
     private val appStore: AppStore,
@@ -54,6 +58,16 @@ class AppInstaller(
     /** Emits null if the app isn't being installed. */
     fun observe(packageName: String): Flow<InstallState?> =
         states.map { it[packageName] }.distinctUntilChanged()
+
+    /** Opens the system's uninstall prompt. */
+    fun uninstall(packageName: String) {
+        // Uninstalling can resolve the failure, such as a conflict with the installed app
+        states.update { if (it[packageName] is InstallState.Failed) it - packageName else it }
+        context.startActivity(
+            Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
 
     /** Returns once the system took over, the outcome is delivered to [onSessionResult]. */
     suspend fun install(packageName: String) {

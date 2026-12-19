@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -16,7 +17,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** [launchIntent] is null for apps without a launcher activity, such as watch faces. */
-data class InstalledApp(val versionCode: Long, val launchIntent: Intent?)
+data class InstalledApp(
+    val versionCode: Long,
+    val launchIntent: Intent?,
+    val isSystemApp: Boolean,
+)
 
 class InstalledApps(private val context: Context) {
     /** Emits null if the app isn't installed. */
@@ -35,6 +40,8 @@ class InstalledApps(private val context: Context) {
         return InstalledApp(
             PackageInfoCompat.getLongVersionCode(info),
             packageManager.getLaunchIntentForPackage(packageName),
+            isSystemApp = info.applicationInfo?.let { it.flags and ApplicationInfo.FLAG_SYSTEM != 0 }
+                ?: false,
         )
     }
 

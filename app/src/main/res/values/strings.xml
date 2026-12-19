@@ -38,6 +38,7 @@
     <string name="install">Install</string>
     <string name="update">Update</string>
     <string name="open">Open</string>
+    <string name="uninstall">Uninstall</string>
     <string name="installed">Installed</string>
     <string name="downloading">Downloading</string>
     <string name="installing">Installing</string>

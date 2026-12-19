@@ -98,6 +98,7 @@ fun AppDetailScreen(
                     state?.installed,
                     state?.installState,
                     onInstall = viewModel::install,
+                    onUninstall = viewModel::uninstall,
                     transformationSpec,
                 )
                 screenshots(
@@ -371,6 +372,8 @@ class AppDetailViewModel(
         ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun install() = appInstaller.start(packageName)
+
+    fun uninstall() = appInstaller.uninstall(packageName)
 
     companion object {
         const val PACKAGE_NAME = "packageName"
