@@ -1,14 +1,10 @@
 package dev.hasali.cronus.presentation.search
 
 import android.view.inputmethod.EditorInfo
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -30,13 +26,12 @@ import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import dev.hasali.cronus.R
-import dev.hasali.cronus.data.AppSearchResult
+import dev.hasali.cronus.data.AppListItem
 import dev.hasali.cronus.data.AppStore
-import dev.hasali.cronus.presentation.apps.AppIcon
+import dev.hasali.cronus.presentation.apps.AppCard
 import dev.hasali.cronus.presentation.cronusApplication
 import dev.hasali.cronus.presentation.rememberTextInput
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,32 +95,6 @@ fun SearchScreen(
     }
 }
 
-@Composable
-private fun AppCard(
-    app: AppSearchResult,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    transformation: SurfaceTransformation,
-) {
-    TitleCard(
-        onClick = onClick,
-        modifier = modifier,
-        transformation = transformation,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(app.icon, app.name, size = 24.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(app.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        content = app.summary?.let { summary ->
-            {
-                Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        },
-    )
-}
-
 class SearchViewModel(
     private val savedStateHandle: SavedStateHandle,
     appStore: AppStore,
@@ -134,7 +103,7 @@ class SearchViewModel(
 
     /** Null while the first search is running. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val results: StateFlow<List<AppSearchResult>?> = query
+    val results: StateFlow<List<AppListItem>?> = query
         .flatMapLatest { appStore.search(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

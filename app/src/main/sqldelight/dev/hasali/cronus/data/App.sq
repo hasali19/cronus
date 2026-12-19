@@ -1,7 +1,7 @@
 -- name, summary and icon (a JSON FileV2) are resolved for the device locale. metadata and versions
 -- hold the JSON from the index, because index diffs are patches of it. versions only has those this
 -- device can install.
--- compact_name is the normalized name without spaces, for ranking search results.
+-- compact_name is the normalized name without spaces, for sorting and ranking search results.
 CREATE TABLE app (
     id INTEGER PRIMARY KEY,
     repository_id INTEGER NOT NULL REFERENCES repository(id) ON DELETE CASCADE,
@@ -56,6 +56,25 @@ ORDER BY
     END,
     length(app.name),
     app.name;
+
+-- Uses the same repository as search
+selectAll:
+SELECT
+    app.package_name,
+    app.name,
+    app.summary,
+    app.icon,
+    repository.name AS repository_name,
+    repository.address AS repository_address
+FROM app
+JOIN repository ON repository.id = app.repository_id
+WHERE repository.id = (
+    SELECT MIN(candidate.repository_id)
+    FROM app AS candidate
+    JOIN repository AS candidate_repository ON candidate_repository.id = candidate.repository_id
+    WHERE candidate.package_name = app.package_name AND candidate_repository.enabled = 1
+)
+ORDER BY app.compact_name, app.name, app.package_name;
 
 countSearchable:
 SELECT COUNT(DISTINCT app.package_name)

@@ -26,7 +26,7 @@ class AppStore(
     private val json = IndexParser.json
 
     /** Finds the apps containing every word of the query, best matches first. */
-    fun search(query: String): Flow<List<AppSearchResult>> {
+    fun search(query: String): Flow<List<AppListItem>> {
         val words = query.searchWords()
         if (words.isEmpty()) return flowOf(emptyList())
         val compactQuery = words.joinToString("")
@@ -34,18 +34,15 @@ class AppStore(
             wordsMatch = words.joinToString(" ") { "$it*" },
             compactMatch = "$compactQuery*",
             compactQuery = compactQuery,
-        ) { packageName, name, summary, icon, repositoryName, repositoryAddress ->
-            AppSearchResult(
-                packageName,
-                name,
-                summary,
-                FileV2.deserialize(icon)?.toRequest(repositoryAddress),
-                repositoryName,
-            )
-        }
+            mapper = ::appListItem,
+        )
             .asFlow()
             .mapToList(dispatcher)
     }
+
+    /** Emits the apps in alphabetical order. */
+    fun observeAll(): Flow<List<AppListItem>> =
+        queries.selectAll(::appListItem).asFlow().mapToList(dispatcher)
 
     fun observeCount(): Flow<Long> = queries.countSearchable().asFlow().mapToOne(dispatcher)
 
@@ -136,5 +133,20 @@ class AppStore(
     private fun decodeVersions(versions: String): Map<String, PackageVersionV2> =
         json.decodeFromString(versionsSerializer, versions)
 }
+
+private fun appListItem(
+    packageName: String,
+    name: String,
+    summary: String?,
+    icon: String?,
+    repositoryName: String,
+    repositoryAddress: String,
+) = AppListItem(
+    packageName,
+    name,
+    summary,
+    FileV2.deserialize(icon)?.toRequest(repositoryAddress),
+    repositoryName,
+)
 
 private val versionsSerializer = MapSerializer(String.serializer(), PackageVersionV2.serializer())

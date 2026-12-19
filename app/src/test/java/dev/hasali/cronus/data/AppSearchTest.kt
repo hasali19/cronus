@@ -102,6 +102,28 @@ class AppSearchTest {
     }
 
     @Test
+    fun `lists every app once in alphabetical order`() {
+        val other = addRepository()
+        insert("org.eclair", "éclair", null, other)
+        insert("org.schabi.newpipe", "NewPipe", null, other)
+        assertEquals(
+            listOf(
+                "AntennaPod",
+                "Café",
+                "éclair",
+                "F-Droid",
+                "NewPipe",
+                "Photos ImmichWear",
+                "Tubular",
+            ),
+            allApps(),
+        )
+
+        database.repositoryQueries.setEnabled(false, OFFICIAL)
+        assertEquals(listOf("éclair", "NewPipe"), allApps())
+    }
+
+    @Test
     fun `removes deleted apps from the search index`() {
         val other = addRepository()
         insert("org.other", "Other", null, other)
@@ -117,6 +139,9 @@ class AppSearchTest {
     private fun search(query: String) = results(query).map { it.name }
 
     private fun results(query: String) = runBlocking { AppStore(database.appQueries).search(query).first() }
+
+    private fun allApps() =
+        runBlocking { AppStore(database.appQueries).observeAll().first() }.map { it.name }
 
     private fun addRepository(): Long {
         database.repositoryQueries.insert("other", "https://example.org/repo", null)

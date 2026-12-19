@@ -37,6 +37,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TextDefaults
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import dev.hasali.cronus.R
@@ -164,7 +165,11 @@ private fun RepositoryDetails(
                 repo.fingerprint,
                 modifier = Modifier.fillMaxWidth()
                     .padding(vertical = 8.dp)
-                    .transformedHeight(this, transformationSpec),
+                    .transformedHeight(this, transformationSpec)
+                    .minimumVerticalContentPadding(
+                        top = TextDefaults.minimumTopListContentPadding,
+                        bottom = TextDefaults.minimumBottomListContentPadding,
+                    ),
             )
         }
     }

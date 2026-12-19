@@ -3,7 +3,7 @@ package dev.hasali.cronus.data
 import java.text.Normalizer
 import org.fdroid.download.DownloadRequest
 
-data class AppSearchResult(
+data class AppListItem(
     val packageName: String,
     val name: String,
     val summary: String?,
