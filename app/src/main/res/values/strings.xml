@@ -1,4 +1,19 @@
 <resources>
     <string name="app_name">Cronus</string>
-    <string name="hello_world">Hello, %1$s!</string>
+    <string name="repositories">Repositories</string>
+    <string name="add_repository">Add repository</string>
+    <string name="add">Add</string>
+    <string name="remove">Remove</string>
+    <string name="remove_repository_title">Remove repository?</string>
+    <string name="enabled">Enabled</string>
+    <string name="address">Address</string>
+    <string name="fingerprint">Fingerprint</string>
+    <string name="name">Name</string>
+    <string name="required">Required</string>
+    <string name="optional">Optional</string>
+    <string name="fingerprint_value">Fingerprint: %1$s</string>
+    <string name="no_fingerprint">No fingerprint</string>
+    <string name="error_invalid_address">Enter a valid http(s) address</string>
+    <string name="error_invalid_fingerprint">Fingerprint must be 64 hex characters</string>
+    <string name="error_already_exists">This repository has already been added</string>
 </resources>

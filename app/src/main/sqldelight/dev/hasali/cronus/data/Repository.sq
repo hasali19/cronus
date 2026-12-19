@@ -1,0 +1,47 @@
+import kotlin.Boolean;
+
+CREATE TABLE repository (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    address TEXT NOT NULL UNIQUE,
+    fingerprint TEXT,
+    enabled INTEGER AS Boolean NOT NULL DEFAULT 1,
+    official INTEGER AS Boolean NOT NULL DEFAULT 0
+);
+
+CREATE TRIGGER repository_protect_official
+BEFORE DELETE ON repository
+WHEN old.official = 1
+BEGIN
+    SELECT RAISE(ABORT, 'The official repository cannot be removed');
+END;
+
+INSERT INTO repository (name, address, fingerprint, enabled, official)
+VALUES (
+    'F-Droid',
+    'https://f-droid.org/repo',
+    '43238D512C1E5EB2D6569F4A3AFBF5523418B82E0A3ED1552770ABB9A9C9CCAB',
+    1,
+    1
+);
+
+selectAll:
+SELECT * FROM repository ORDER BY official DESC, name COLLATE NOCASE;
+
+selectById:
+SELECT * FROM repository WHERE id = ?;
+
+existsByAddress:
+SELECT EXISTS(SELECT 1 FROM repository WHERE address = ?);
+
+insert:
+INSERT INTO repository (name, address, fingerprint) VALUES (?, ?, ?);
+
+setEnabled:
+UPDATE repository SET enabled = ? WHERE id = ?;
+
+delete:
+DELETE FROM repository WHERE id = ?;
+
+lastInsertRowId:
+SELECT last_insert_rowid();
