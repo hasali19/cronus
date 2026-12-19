@@ -5,8 +5,12 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import java.util.Properties
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.fdroid.download.DownloadRequest
+import org.fdroid.download.Mirror
+import org.fdroid.index.v2.FileV2
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -87,6 +91,17 @@ class AppSearchTest {
     }
 
     @Test
+    fun `returns icons from the repository of the app`() {
+        val icon = FileV2("/icons/icon.png", sha256 = "abc", size = 1)
+        insert("org.icon", "Icon", null, addRepository(), icon)
+        assertEquals(
+            DownloadRequest(icon, listOf(Mirror("https://example.org/repo"))),
+            results("icon").single().icon,
+        )
+        assertNull(results("antennapod").single().icon)
+    }
+
+    @Test
     fun `removes deleted apps from the search index`() {
         val other = addRepository()
         insert("org.other", "Other", null, other)
@@ -123,6 +138,7 @@ class AppSearchTest {
         name: String,
         summary: String?,
         repositoryId: Long = OFFICIAL,
+        icon: FileV2? = null,
     ) {
         database.appQueries.insert(
             repository_id = repositoryId,
@@ -130,9 +146,9 @@ class AppSearchTest {
             name = name,
             compact_name = name.searchWords().joinToString(""),
             summary = summary,
-            localized_names = "{}",
-            localized_summaries = "{}",
-            installable_versions = "1",
+            icon = icon?.serialize(),
+            metadata = "{}",
+            versions = "{}",
             name_terms = searchTerms(name),
             summary_terms = searchTerms(summary.orEmpty()),
             package_name_terms = searchTerms(packageName),

@@ -12,6 +12,8 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import dev.hasali.cronus.presentation.apps.AppDetailScreen
+import dev.hasali.cronus.presentation.apps.AppDetailViewModel
 import dev.hasali.cronus.presentation.home.HomeScreen
 import dev.hasali.cronus.presentation.repos.AddRepositoryScreen
 import dev.hasali.cronus.presentation.repos.RepositoryDetailScreen
@@ -33,11 +35,13 @@ class MainActivity : ComponentActivity() {
 private object Routes {
     const val HOME = "home"
     const val SEARCH = "search/{${SearchViewModel.QUERY}}"
+    const val APP_DETAIL = "apps/{${AppDetailViewModel.PACKAGE_NAME}}"
     const val REPOSITORIES = "repositories"
     const val ADD_REPOSITORY = "repositories/add"
     const val REPOSITORY_DETAIL = "repositories/{id}"
 
     fun search(query: String) = "search/${Uri.encode(query)}"
+    fun appDetail(packageName: String) = "apps/${Uri.encode(packageName)}"
     fun repositoryDetail(id: Long) = "repositories/$id"
 }
 
@@ -57,7 +61,10 @@ fun CronusApp() {
                     )
                 }
                 composable(Routes.SEARCH) {
-                    SearchScreen()
+                    SearchScreen(onAppClick = { navController.navigate(Routes.appDetail(it)) })
+                }
+                composable(Routes.APP_DETAIL) {
+                    AppDetailScreen()
                 }
                 composable(Routes.REPOSITORIES) {
                     RepositoryListScreen(

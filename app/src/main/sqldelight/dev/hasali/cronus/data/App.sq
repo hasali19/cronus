@@ -1,6 +1,6 @@
--- name and summary are resolved for the device locale. The localized columns hold every
--- translation as a JSON object, because index diffs only contain the changed ones. For the same
--- reason installable_versions holds the space separated ids of the versions this device can install.
+-- name, summary and icon (a JSON FileV2) are resolved for the device locale. metadata and versions
+-- hold the JSON from the index, because index diffs are patches of it. versions only has those this
+-- device can install.
 -- compact_name is the normalized name without spaces, for ranking search results.
 CREATE TABLE app (
     id INTEGER PRIMARY KEY,
@@ -9,9 +9,9 @@ CREATE TABLE app (
     name TEXT NOT NULL,
     compact_name TEXT NOT NULL,
     summary TEXT,
-    localized_names TEXT NOT NULL,
-    localized_summaries TEXT NOT NULL,
-    installable_versions TEXT NOT NULL,
+    icon TEXT,
+    metadata TEXT NOT NULL,
+    versions TEXT NOT NULL,
     UNIQUE (package_name, repository_id)
 );
 
@@ -27,7 +27,13 @@ END;
 -- If an app is in more than one enabled repository, only the first one is searched. The two MATCH
 -- queries are separate because the precedence of OR depends on how SQLite was compiled.
 search:
-SELECT app.package_name, app.name, app.summary, repository.name AS repository_name
+SELECT
+    app.package_name,
+    app.name,
+    app.summary,
+    app.icon,
+    repository.name AS repository_name,
+    repository.address AS repository_address
 FROM app
 JOIN repository ON repository.id = app.repository_id
 WHERE app.id IN (
@@ -58,9 +64,25 @@ JOIN repository ON repository.id = app.repository_id
 WHERE repository.enabled = 1;
 
 selectForDiff:
-SELECT localized_names, localized_summaries, installable_versions
+SELECT metadata, versions
 FROM app
 WHERE repository_id = ? AND package_name = ?;
+
+-- Uses the same repository as search
+selectDetails:
+SELECT
+    app.name,
+    app.summary,
+    app.icon,
+    app.metadata,
+    app.versions,
+    repository.name AS repository_name,
+    repository.address AS repository_address
+FROM app
+JOIN repository ON repository.id = app.repository_id
+WHERE app.package_name = ? AND repository.enabled = 1
+ORDER BY repository.id
+LIMIT 1;
 
 insert {
     INSERT INTO app (
@@ -69,9 +91,9 @@ insert {
         name,
         compact_name,
         summary,
-        localized_names,
-        localized_summaries,
-        installable_versions
+        icon,
+        metadata,
+        versions
     )
     VALUES (
         :repository_id,
@@ -79,9 +101,9 @@ insert {
         :name,
         :compact_name,
         :summary,
-        :localized_names,
-        :localized_summaries,
-        :installable_versions
+        :icon,
+        :metadata,
+        :versions
     );
     INSERT INTO app_search (docid, name, summary, package_name)
     VALUES (last_insert_rowid(), :name_terms, :summary_terms, :package_name_terms);

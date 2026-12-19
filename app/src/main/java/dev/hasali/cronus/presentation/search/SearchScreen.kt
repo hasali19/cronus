@@ -1,13 +1,14 @@
 package dev.hasali.cronus.presentation.search
 
 import android.view.inputmethod.EditorInfo
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -26,7 +27,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.ListHeader
-import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
@@ -36,6 +36,7 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import dev.hasali.cronus.R
 import dev.hasali.cronus.data.AppSearchResult
 import dev.hasali.cronus.data.AppStore
+import dev.hasali.cronus.presentation.apps.AppIcon
 import dev.hasali.cronus.presentation.cronusApplication
 import dev.hasali.cronus.presentation.rememberTextInput
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,7 +46,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
 @Composable
-fun SearchScreen(viewModel: SearchViewModel = viewModel(factory = SearchViewModel.Factory)) {
+fun SearchScreen(
+    onAppClick: (packageName: String) -> Unit,
+    viewModel: SearchViewModel = viewModel(factory = SearchViewModel.Factory),
+) {
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val openTextInput = rememberTextInput(EditorInfo.IME_ACTION_SEARCH) { _, text ->
@@ -87,6 +91,7 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel(factory = SearchViewMode
             items(apps, key = { it.packageName }) { app ->
                 AppCard(
                     app,
+                    onClick = { onAppClick(app.packageName) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
                     transformation = SurfaceTransformation(transformationSpec),
                 )
@@ -95,32 +100,27 @@ fun SearchScreen(viewModel: SearchViewModel = viewModel(factory = SearchViewMode
     }
 }
 
-/** Shows the full summary and where the app comes from when tapped. */
 @Composable
 private fun AppCard(
     app: AppSearchResult,
+    onClick: () -> Unit,
     modifier: Modifier,
     transformation: SurfaceTransformation,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     TitleCard(
-        onClick = { expanded = !expanded },
+        onClick = onClick,
         modifier = modifier,
         transformation = transformation,
-        title = { Text(app.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        subtitle = if (expanded) {
-            {
-                Text(app.packageName, style = MaterialTheme.typography.bodyExtraSmall)
-                Text(app.repositoryName, style = MaterialTheme.typography.bodyExtraSmall)
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(app.icon, app.name, size = 24.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(app.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-        } else null,
+        },
         content = app.summary?.let { summary ->
             {
-                Text(
-                    summary,
-                    maxLines = if (expanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         },
     )

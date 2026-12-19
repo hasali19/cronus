@@ -13,6 +13,7 @@ import dev.hasali.cronus.data.IndexInfo
 import dev.hasali.cronus.data.IndexedApp
 import dev.hasali.cronus.data.Repository
 import dev.hasali.cronus.data.RepositoryStore
+import dev.hasali.cronus.data.isNewVersion
 import dev.hasali.cronus.data.parseRepositoryAddress
 import java.io.File
 import java.io.IOException
@@ -184,12 +185,7 @@ class IndexUpdater(
             override fun receive(packageName: String, p: PackageV2) {
                 val versions = p.versions.filterValues { compatibilityChecker.isCompatible(it.manifest) }
                 if (versions.isEmpty()) return
-                apps += IndexedApp(
-                    packageName,
-                    p.metadata.name.orEmpty(),
-                    p.metadata.summary.orEmpty(),
-                    versions.keys,
-                )
+                apps += IndexedApp(packageName, p.metadata, versions)
             }
 
             override fun onStreamEnded() = Unit
@@ -212,8 +208,7 @@ class IndexUpdater(
                 changes[packageName] = packageJsonObject?.let {
                     AppChange(
                         isNewApp = NEW_APP_FIELDS.all { field -> field in it },
-                        name = it["name"],
-                        summary = it["summary"],
+                        metadata = it,
                     )
                 }
             }
@@ -225,8 +220,9 @@ class IndexUpdater(
             ) {
                 changes[packageName] = versionsDiffMap?.let { versions ->
                     (changes[packageName] ?: AppChange()).copy(
-                        installableVersions = versions.filterValues { it != null && isInstallable(it) }.keys,
-                        removedVersions = versions.filterValues { it == null }.keys,
+                        versions = versions.filterValues {
+                            it == null || !it.isNewVersion() || isInstallable(it)
+                        },
                     )
                 }
             }
@@ -239,13 +235,9 @@ class IndexUpdater(
         return IndexData(null, IndexContent.Diff(changes))
     }
 
-    /** Only new versions have a manifest, since a version is identified by the hash of its APK. */
-    private fun isInstallable(versionDiff: JsonObject): Boolean {
-        val manifest = versionDiff["manifest"] ?: return false
-        return compatibilityChecker.isCompatible(
-            json.decodeFromJsonElement(ManifestV2.serializer(), manifest)
-        )
-    }
+    private fun isInstallable(newVersion: JsonObject): Boolean = compatibilityChecker.isCompatible(
+        json.decodeFromJsonElement(ManifestV2.serializer(), newVersion.getValue("manifest"))
+    )
 
     private fun setProgress(repository: Repository, percent: Int?) {
         _state.value = IndexUpdateState(IndexUpdateState.Progress(repository.name, percent))

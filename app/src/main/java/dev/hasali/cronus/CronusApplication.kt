@@ -3,6 +3,10 @@ package dev.hasali.cronus
 import android.app.Application
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.key.Keyer
 import dev.hasali.cronus.data.AppStore
 import dev.hasali.cronus.data.CronusDatabase
 import dev.hasali.cronus.data.RepositoryStore
@@ -10,9 +14,11 @@ import dev.hasali.cronus.index.IndexUpdater
 import dev.hasali.cronus.index.WatchAppChecker
 import java.io.File
 import org.fdroid.CompatibilityCheckerImpl
+import org.fdroid.download.DownloadRequest
 import org.fdroid.download.HttpManager
+import org.fdroid.download.coil.DownloadRequestFetcher
 
-class CronusApplication : Application() {
+class CronusApplication : Application(), SingletonImageLoader.Factory {
     val database: CronusDatabase by lazy {
         val schema = CronusDatabase.Schema
         val callback = object : AndroidSqliteDriver.Callback(schema) {
@@ -29,13 +35,24 @@ class CronusApplication : Application() {
 
     val appStore: AppStore by lazy { AppStore(database) }
 
+    private val httpManager: HttpManager by lazy { HttpManager(userAgent = "Cronus") }
+
     val indexUpdater: IndexUpdater by lazy {
         IndexUpdater(
             repositoryStore,
             appStore,
-            HttpManager(userAgent = "Cronus"),
+            httpManager,
             WatchAppChecker(CompatibilityCheckerImpl(packageManager)),
             File(cacheDir, "indexes"),
         )
     }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components {
+                add(DownloadRequestFetcher.Factory(httpManager))
+                // Without a key, icons aren't cached in memory
+                add(Keyer<DownloadRequest> { request, _ -> request.indexFile.sha256 })
+            }
+            .build()
 }

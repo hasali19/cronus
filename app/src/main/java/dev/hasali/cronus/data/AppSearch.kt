@@ -1,11 +1,13 @@
 package dev.hasali.cronus.data
 
 import java.text.Normalizer
+import org.fdroid.download.DownloadRequest
 
 data class AppSearchResult(
     val packageName: String,
     val name: String,
     val summary: String?,
+    val icon: DownloadRequest?,
     val repositoryName: String,
 )
 

@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.fdroid.index)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.work.runtime)
+    implementation(libs.coil.compose)
     testImplementation(libs.junit)
     testImplementation(libs.sqldelight.sqlite.driver)
     androidTestImplementation(platform(libs.compose.bom))
