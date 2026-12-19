@@ -15,6 +15,8 @@ import dev.hasali.cronus.data.Repository
 import dev.hasali.cronus.data.RepositoryStore
 import dev.hasali.cronus.data.isNewVersion
 import dev.hasali.cronus.data.parseRepositoryAddress
+import dev.hasali.cronus.data.toRequest
+import dev.hasali.cronus.download.download
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -26,12 +28,8 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import org.fdroid.CompatibilityChecker
-import org.fdroid.IndexFile
 import org.fdroid.LocaleChooser.getBestLocale
-import org.fdroid.download.DownloadRequest
-import org.fdroid.download.HttpDownloaderV2
 import org.fdroid.download.HttpManager
-import org.fdroid.download.Mirror
 import org.fdroid.download.NotFoundException
 import org.fdroid.index.IndexParser
 import org.fdroid.index.IndexUtils
@@ -130,8 +128,8 @@ class IndexUpdater(
         val file = File(dir, indexFile.sha256)
         // Partial downloads of the same file are resumed, others are obsolete
         dir.listFiles()?.filter { it != file }?.forEach { it.delete() }
-        download(repository, indexFile, file) { read, total ->
-            if (total > 0) setProgress(repository, (read * 100 / total).toInt().coerceIn(0, 100))
+        httpManager.download(indexFile.toRequest(repository.address), file) {
+            setProgress(repository, it)
         }
 
         setProgress(repository, null)
@@ -152,7 +150,7 @@ class IndexUpdater(
         val file = File(dir, "entry.jar")
         file.delete()
         try {
-            download(repository, FileV2("entry.jar"), file) { _, _ -> }
+            httpManager.download(FileV2("entry.jar").toRequest(repository.address), file)
             return runInterruptible(Dispatchers.IO) {
                 EntryVerifier(file, null, repository.fingerprint?.lowercase())
                     .getStreamAndVerify { IndexParser.parseEntry(it) }
@@ -160,18 +158,6 @@ class IndexUpdater(
         } finally {
             file.delete()
         }
-    }
-
-    private suspend fun download(
-        repository: Repository,
-        indexFile: IndexFile,
-        destination: File,
-        onProgress: (read: Long, total: Long) -> Unit,
-    ) = runInterruptible(Dispatchers.IO) {
-        val request = DownloadRequest(indexFile, listOf(Mirror(repository.address)))
-        val downloader = HttpDownloaderV2(httpManager, request, destination)
-        downloader.setListener { read, total -> onProgress(read, total) }
-        downloader.download()
     }
 
     private fun readIndex(file: File, entry: Entry): IndexData {
@@ -255,7 +241,7 @@ private fun Exception.reason(): Int = when (this) {
     is NotFoundException -> R.string.error_index_not_found
     is SigningException -> R.string.error_index_signature
     is OutdatedIndexException -> R.string.error_index_outdated
-    is IOException -> R.string.error_index_download
+    is IOException -> R.string.error_download
     else -> R.string.error_index_invalid
 }
 

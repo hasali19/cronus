@@ -1,10 +1,10 @@
 package dev.hasali.cronus.data
 
 import androidx.core.os.LocaleListCompat
+import org.fdroid.IndexFile
 import org.fdroid.LocaleChooser.getBestLocale
 import org.fdroid.download.DownloadRequest
 import org.fdroid.download.Mirror
-import org.fdroid.index.v2.FileV2
 import org.fdroid.index.v2.MetadataV2
 import org.fdroid.index.v2.PackageVersionV2
 
@@ -23,6 +23,8 @@ data class AppDetails(
 ) {
     data class Version(
         val name: String,
+        val code: Long,
+        val apk: DownloadRequest,
         val size: Long?,
         val added: Long,
         val whatsNew: String?,
@@ -57,6 +59,8 @@ fun appDetails(
         repositoryName = repositoryName,
         version = AppDetails.Version(
             name = version.versionName,
+            code = version.versionCode,
+            apk = version.file.toRequest(repositoryAddress),
             size = version.size,
             added = version.added,
             whatsNew = version.whatsNew.getBestLocale(locales),
@@ -67,7 +71,7 @@ fun appDetails(
     )
 }
 
-fun FileV2.toRequest(repositoryAddress: String): DownloadRequest =
+fun IndexFile.toRequest(repositoryAddress: String): DownloadRequest =
     DownloadRequest(this, listOf(Mirror(repositoryAddress)))
 
 /** The latest stable version, or the latest one if all are in a release channel such as beta. */

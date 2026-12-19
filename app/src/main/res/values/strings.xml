@@ -35,6 +35,18 @@
     <string name="screenshot">Screenshot %1$d</string>
     <string name="whats_new">What\'s new</string>
     <string name="description">Description</string>
+    <string name="install">Install</string>
+    <string name="update">Update</string>
+    <string name="open">Open</string>
+    <string name="installed">Installed</string>
+    <string name="downloading">Downloading</string>
+    <string name="installing">Installing</string>
+    <string name="error_download">Download failed</string>
+    <string name="error_install">Installation failed</string>
+    <string name="error_install_blocked">Installation was blocked by the system</string>
+    <string name="error_install_conflict">The installed app is from a different source. Uninstall it first</string>
+    <string name="error_install_incompatible">This app is not compatible with your watch</string>
+    <string name="error_install_storage">Not enough storage</string>
     <string name="update_needed">Update first to get apps</string>
     <string name="update_index">Update</string>
     <string name="updating">Updating</string>
@@ -43,6 +55,5 @@
     <string name="error_index_not_found">No index found at this address</string>
     <string name="error_index_signature">Signature could not be verified</string>
     <string name="error_index_outdated">Server returned an older index</string>
-    <string name="error_index_download">Download failed</string>
     <string name="error_index_invalid">Index could not be read</string>
 </resources>

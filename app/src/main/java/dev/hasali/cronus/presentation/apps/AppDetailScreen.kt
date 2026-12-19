@@ -62,11 +62,15 @@ import coil3.compose.AsyncImage
 import dev.hasali.cronus.R
 import dev.hasali.cronus.data.AppDetails
 import dev.hasali.cronus.data.AppStore
+import dev.hasali.cronus.install.AppInstaller
+import dev.hasali.cronus.install.InstallState
+import dev.hasali.cronus.install.InstalledApp
+import dev.hasali.cronus.install.InstalledApps
 import dev.hasali.cronus.presentation.cronusApplication
 import java.util.Date
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import org.fdroid.download.DownloadRequest
 
@@ -89,6 +93,13 @@ fun AppDetailScreen(
         TransformingLazyColumn(contentPadding = contentPadding, state = listState) {
             if (app != null) {
                 summary(app, transformationSpec)
+                installButtons(
+                    app,
+                    state?.installed,
+                    state?.installState,
+                    onInstall = viewModel::install,
+                    transformationSpec,
+                )
                 screenshots(
                     app.screenshots,
                     onClick = {
@@ -336,21 +347,43 @@ private fun String?.toParagraphs(): List<String> {
 }
 
 /** [app] is null if it's no longer in any enabled repository. */
-data class AppDetailState(val app: AppDetails?)
+data class AppDetailState(
+    val app: AppDetails?,
+    val installed: InstalledApp?,
+    val installState: InstallState?,
+)
 
-class AppDetailViewModel(savedStateHandle: SavedStateHandle, appStore: AppStore) : ViewModel() {
+class AppDetailViewModel(
+    savedStateHandle: SavedStateHandle,
+    appStore: AppStore,
+    installedApps: InstalledApps,
+    private val appInstaller: AppInstaller,
+) : ViewModel() {
+    private val packageName: String = checkNotNull(savedStateHandle[PACKAGE_NAME])
+
     /** Null while loading. */
     val state: StateFlow<AppDetailState?> =
-        appStore.observeDetails(checkNotNull(savedStateHandle[PACKAGE_NAME]))
-            .map { AppDetailState(it) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(
+            appStore.observeDetails(packageName),
+            installedApps.observe(packageName),
+            appInstaller.observe(packageName),
+            ::AppDetailState,
+        ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun install() = appInstaller.start(packageName)
 
     companion object {
         const val PACKAGE_NAME = "packageName"
 
         val Factory = viewModelFactory {
             initializer {
-                AppDetailViewModel(createSavedStateHandle(), cronusApplication().appStore)
+                val application = cronusApplication()
+                AppDetailViewModel(
+                    createSavedStateHandle(),
+                    application.appStore,
+                    application.installedApps,
+                    application.appInstaller,
+                )
             }
         }
     }

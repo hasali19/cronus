@@ -12,6 +12,8 @@ import dev.hasali.cronus.data.CronusDatabase
 import dev.hasali.cronus.data.RepositoryStore
 import dev.hasali.cronus.index.IndexUpdater
 import dev.hasali.cronus.index.WatchAppChecker
+import dev.hasali.cronus.install.AppInstaller
+import dev.hasali.cronus.install.InstalledApps
 import java.io.File
 import org.fdroid.CompatibilityCheckerImpl
 import org.fdroid.download.DownloadRequest
@@ -46,6 +48,12 @@ class CronusApplication : Application(), SingletonImageLoader.Factory {
             File(cacheDir, "indexes"),
         )
     }
+
+    val appInstaller: AppInstaller by lazy {
+        AppInstaller(this, appStore, httpManager, File(cacheDir, "apks"))
+    }
+
+    val installedApps: InstalledApps by lazy { InstalledApps(this) }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
