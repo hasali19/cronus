@@ -6,7 +6,9 @@ CREATE TABLE repository (
     address TEXT NOT NULL UNIQUE,
     fingerprint TEXT,
     enabled INTEGER AS Boolean NOT NULL DEFAULT 1,
-    official INTEGER AS Boolean NOT NULL DEFAULT 0
+    official INTEGER AS Boolean NOT NULL DEFAULT 0,
+    index_timestamp INTEGER,
+    index_sdk INTEGER
 );
 
 CREATE TRIGGER repository_protect_official
@@ -28,6 +30,9 @@ VALUES (
 selectAll:
 SELECT * FROM repository ORDER BY official DESC, name COLLATE NOCASE;
 
+selectEnabled:
+SELECT * FROM repository WHERE enabled = 1 ORDER BY official DESC, name COLLATE NOCASE;
+
 selectById:
 SELECT * FROM repository WHERE id = ?;
 
@@ -39,6 +44,11 @@ INSERT INTO repository (name, address, fingerprint) VALUES (?, ?, ?);
 
 setEnabled:
 UPDATE repository SET enabled = ? WHERE id = ?;
+
+setIndexed:
+UPDATE repository
+SET name = :name, fingerprint = :fingerprint, index_timestamp = :timestamp, index_sdk = :sdk
+WHERE id = :id;
 
 delete:
 DELETE FROM repository WHERE id = ?;

@@ -16,4 +16,21 @@
     <string name="error_invalid_address">Enter a valid http(s) address</string>
     <string name="error_invalid_fingerprint">Fingerprint must be 64 hex characters</string>
     <string name="error_already_exists">This repository has already been added</string>
+    <string name="search">Search</string>
+    <string name="search_apps">Search apps</string>
+    <string name="no_apps_found">No apps found</string>
+    <plurals name="app_count">
+        <item quantity="one">%1$,d app</item>
+        <item quantity="other">%1$,d apps</item>
+    </plurals>
+    <string name="update_needed">Update first to get apps</string>
+    <string name="update_index">Update</string>
+    <string name="updating">Updating</string>
+    <string name="processing">Processing</string>
+    <string name="percent">%1$d%%</string>
+    <string name="error_index_not_found">No index found at this address</string>
+    <string name="error_index_signature">Signature could not be verified</string>
+    <string name="error_index_outdated">Server returned an older index</string>
+    <string name="error_index_download">Download failed</string>
+    <string name="error_index_invalid">Index could not be read</string>
 </resources>

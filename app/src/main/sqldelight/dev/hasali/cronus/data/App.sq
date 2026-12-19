@@ -1,0 +1,94 @@
+-- name and summary are resolved for the device locale. The localized columns hold every
+-- translation as a JSON object, because index diffs only contain the changed ones. For the same
+-- reason installable_versions holds the space separated ids of the versions this device can install.
+-- compact_name is the normalized name without spaces, for ranking search results.
+CREATE TABLE app (
+    id INTEGER PRIMARY KEY,
+    repository_id INTEGER NOT NULL REFERENCES repository(id) ON DELETE CASCADE,
+    package_name TEXT NOT NULL,
+    name TEXT NOT NULL,
+    compact_name TEXT NOT NULL,
+    summary TEXT,
+    localized_names TEXT NOT NULL,
+    localized_summaries TEXT NOT NULL,
+    installable_versions TEXT NOT NULL,
+    UNIQUE (package_name, repository_id)
+);
+
+-- Android's SQLite doesn't include FTS5. The text is already normalized by searchTerms().
+CREATE VIRTUAL TABLE app_search USING fts4(name, summary, package_name, tokenize=unicode61);
+
+CREATE TRIGGER app_search_delete
+AFTER DELETE ON app
+BEGIN
+    DELETE FROM app_search WHERE docid = old.id;
+END;
+
+-- If an app is in more than one enabled repository, only the first one is searched. The two MATCH
+-- queries are separate because the precedence of OR depends on how SQLite was compiled.
+search:
+SELECT app.package_name, app.name, app.summary, repository.name AS repository_name
+FROM app
+JOIN repository ON repository.id = app.repository_id
+WHERE app.id IN (
+    SELECT docid FROM app_search WHERE app_search MATCH :wordsMatch
+    UNION
+    SELECT docid FROM app_search WHERE app_search MATCH :compactMatch
+)
+AND repository.id = (
+    SELECT MIN(candidate.repository_id)
+    FROM app AS candidate
+    JOIN repository AS candidate_repository ON candidate_repository.id = candidate.repository_id
+    WHERE candidate.package_name = app.package_name AND candidate_repository.enabled = 1
+)
+ORDER BY
+    CASE
+        WHEN app.compact_name = :compactQuery THEN 0
+        WHEN substr(app.compact_name, 1, length(:compactQuery)) = :compactQuery THEN 1
+        WHEN app.id IN (SELECT docid FROM app_search WHERE name MATCH :wordsMatch) THEN 2
+        ELSE 3
+    END,
+    length(app.name),
+    app.name;
+
+countSearchable:
+SELECT COUNT(DISTINCT app.package_name)
+FROM app
+JOIN repository ON repository.id = app.repository_id
+WHERE repository.enabled = 1;
+
+selectForDiff:
+SELECT localized_names, localized_summaries, installable_versions
+FROM app
+WHERE repository_id = ? AND package_name = ?;
+
+insert {
+    INSERT INTO app (
+        repository_id,
+        package_name,
+        name,
+        compact_name,
+        summary,
+        localized_names,
+        localized_summaries,
+        installable_versions
+    )
+    VALUES (
+        :repository_id,
+        :package_name,
+        :name,
+        :compact_name,
+        :summary,
+        :localized_names,
+        :localized_summaries,
+        :installable_versions
+    );
+    INSERT INTO app_search (docid, name, summary, package_name)
+    VALUES (last_insert_rowid(), :name_terms, :summary_terms, :package_name_terms);
+}
+
+delete:
+DELETE FROM app WHERE repository_id = ? AND package_name = ?;
+
+deleteByRepository:
+DELETE FROM app WHERE repository_id = ?;

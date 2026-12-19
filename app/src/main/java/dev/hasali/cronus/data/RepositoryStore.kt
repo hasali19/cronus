@@ -20,6 +20,10 @@ class RepositoryStore(
     fun observeAll(): Flow<List<Repository>> =
         queries.selectAll().asFlow().mapToList(dispatcher)
 
+    suspend fun getEnabled(): List<Repository> = withContext(dispatcher) {
+        queries.selectEnabled().executeAsList()
+    }
+
     fun observe(id: Long): Flow<Repository?> =
         queries.selectById(id).asFlow().mapToOneOrNull(dispatcher)
 

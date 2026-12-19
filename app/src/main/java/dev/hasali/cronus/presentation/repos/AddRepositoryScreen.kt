@@ -1,10 +1,5 @@
 package dev.hasali.cronus.presentation.repos
 
-import android.app.RemoteInput
-import android.content.Intent
-import android.view.inputmethod.EditorInfo
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,13 +30,12 @@ import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
-import androidx.wear.input.RemoteInputIntentHelper
-import androidx.wear.input.wearableExtender
 import dev.hasali.cronus.R
 import dev.hasali.cronus.data.RepositoryStore
 import dev.hasali.cronus.data.normalizeFingerprint
 import dev.hasali.cronus.data.parseRepositoryAddress
 import dev.hasali.cronus.presentation.cronusApplication
+import dev.hasali.cronus.presentation.rememberTextInput
 import kotlinx.coroutines.launch
 
 enum class RepositoryField(@get:StringRes val label: Int, @get:StringRes val placeholder: Int) {
@@ -55,14 +49,8 @@ fun AddRepositoryScreen(
     onAdded: () -> Unit,
     viewModel: AddRepositoryViewModel = viewModel(factory = AddRepositoryViewModel.Factory),
 ) {
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val results = result.data?.let { RemoteInput.getResultsFromIntent(it) }
-            ?: return@rememberLauncherForActivityResult
-        for (field in RepositoryField.entries) {
-            results.getCharSequence(field.name)?.let { viewModel.setValue(field, it.toString().trim()) }
-        }
+    val openTextInput = rememberTextInput { key, text ->
+        viewModel.setValue(RepositoryField.valueOf(key), text)
     }
     val listState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
@@ -93,7 +81,7 @@ fun AddRepositoryScreen(
                     label = label,
                     value = viewModel.valueOf(field),
                     placeholder = field.placeholder,
-                    onClick = { launcher.launch(remoteInputIntent(field.name, label)) },
+                    onClick = { openTextInput(field.name, label) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
                     transformation = SurfaceTransformation(transformationSpec),
                 )
@@ -138,19 +126,6 @@ private fun FieldButton(
         },
         label = { Text(label) },
     )
-}
-
-private fun remoteInputIntent(key: String, label: String): Intent {
-    val remoteInput = RemoteInput.Builder(key)
-        .setLabel(label)
-        .wearableExtender {
-            setEmojisAllowed(false)
-            setInputActionType(EditorInfo.IME_ACTION_DONE)
-        }
-        .build()
-    return RemoteInputIntentHelper.createActionRemoteInputIntent().also {
-        RemoteInputIntentHelper.putRemoteInputsExtra(it, listOf(remoteInput))
-    }
 }
 
 class AddRepositoryViewModel(private val store: RepositoryStore) : ViewModel() {

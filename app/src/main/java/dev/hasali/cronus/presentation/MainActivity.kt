@@ -1,5 +1,6 @@
 package dev.hasali.cronus.presentation
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,9 +12,12 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import dev.hasali.cronus.presentation.home.HomeScreen
 import dev.hasali.cronus.presentation.repos.AddRepositoryScreen
 import dev.hasali.cronus.presentation.repos.RepositoryDetailScreen
 import dev.hasali.cronus.presentation.repos.RepositoryListScreen
+import dev.hasali.cronus.presentation.search.SearchScreen
+import dev.hasali.cronus.presentation.search.SearchViewModel
 import dev.hasali.cronus.presentation.theme.CronusTheme
 
 class MainActivity : ComponentActivity() {
@@ -27,10 +31,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private object Routes {
+    const val HOME = "home"
+    const val SEARCH = "search/{${SearchViewModel.QUERY}}"
     const val REPOSITORIES = "repositories"
     const val ADD_REPOSITORY = "repositories/add"
     const val REPOSITORY_DETAIL = "repositories/{id}"
 
+    fun search(query: String) = "search/${Uri.encode(query)}"
     fun repositoryDetail(id: Long) = "repositories/$id"
 }
 
@@ -41,8 +48,17 @@ fun CronusApp() {
             val navController = rememberSwipeDismissableNavController()
             SwipeDismissableNavHost(
                 navController = navController,
-                startDestination = Routes.REPOSITORIES,
+                startDestination = Routes.HOME,
             ) {
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        onSearch = { navController.navigate(Routes.search(it)) },
+                        onRepositoriesClick = { navController.navigate(Routes.REPOSITORIES) },
+                    )
+                }
+                composable(Routes.SEARCH) {
+                    SearchScreen()
+                }
                 composable(Routes.REPOSITORIES) {
                     RepositoryListScreen(
                         onRepositoryClick = { navController.navigate(Routes.repositoryDetail(it)) },
