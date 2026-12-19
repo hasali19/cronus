@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Build.VERSION.SDK_INT
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,21 @@ class InstalledApps(private val context: Context) {
             PackageManager.CERT_INPUT_SHA256,
         )
 
+    /** Whether the system should allow the update without asking the user, which isn't guaranteed. */
+    fun canUpdateSilently(packageName: String, targetSdk: Int): Boolean {
+        if (SDK_INT < Build.VERSION_CODES.S || targetSdk < MIN_SILENT_UPDATE_TARGET_SDK) return false
+        val packageManager = context.packageManager
+        if (!packageManager.canRequestPackageInstalls()) return false
+        if (packageName == context.packageName) return true
+        val source = packageManager.getInstallSourceInfo(packageName)
+        val updateOwner = if (SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            source.updateOwnerPackageName
+        } else {
+            null
+        }
+        return (updateOwner ?: source.installingPackageName) == context.packageName
+    }
+
     private fun get(packageName: String): InstalledApp? {
         val packageManager = context.packageManager
         val info = try {
@@ -85,4 +102,12 @@ class InstalledApps(private val context: Context) {
         send(Unit)
         awaitClose { context.unregisterReceiver(receiver) }
     }
+}
+
+/** From the documentation of `SessionParams.setRequireUserAction`, increases with each release. */
+private val MIN_SILENT_UPDATE_TARGET_SDK = when {
+    SDK_INT < 33 -> 29
+    SDK_INT < 34 -> 30
+    SDK_INT < 35 -> 31
+    else -> SDK_INT - 2
 }

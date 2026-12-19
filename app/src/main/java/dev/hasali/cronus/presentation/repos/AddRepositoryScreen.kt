@@ -35,6 +35,7 @@ import dev.hasali.cronus.R
 import dev.hasali.cronus.data.normalizeFingerprint
 import dev.hasali.cronus.data.parseRepositoryAddress
 import dev.hasali.cronus.index.IndexUpdater
+import dev.hasali.cronus.install.AppUpdates
 import dev.hasali.cronus.presentation.cronusApplication
 import dev.hasali.cronus.presentation.rememberTextInput
 import kotlinx.coroutines.launch
@@ -144,7 +145,10 @@ private fun FieldButton(
     )
 }
 
-class AddRepositoryViewModel(private val indexUpdater: IndexUpdater) : ViewModel() {
+class AddRepositoryViewModel(
+    private val indexUpdater: IndexUpdater,
+    private val appUpdates: AppUpdates,
+) : ViewModel() {
     var address by mutableStateOf("")
     var fingerprint by mutableStateOf("")
     var name by mutableStateOf("")
@@ -199,6 +203,7 @@ class AddRepositoryViewModel(private val indexUpdater: IndexUpdater) : ViewModel
             error = indexUpdater.add(name.ifBlank { parsed.host }, parsed.url, fingerprint) {
                 percent = it
             }
+            if (error == null) appUpdates.notifyAvailable(repeat = true)
             isAdding = false
             if (error == null) onAdded()
         }
@@ -206,7 +211,10 @@ class AddRepositoryViewModel(private val indexUpdater: IndexUpdater) : ViewModel
 
     companion object {
         val Factory = viewModelFactory {
-            initializer { AddRepositoryViewModel(cronusApplication().indexUpdater) }
+            initializer {
+                val application = cronusApplication()
+                AddRepositoryViewModel(application.indexUpdater, application.appUpdates)
+            }
         }
     }
 }

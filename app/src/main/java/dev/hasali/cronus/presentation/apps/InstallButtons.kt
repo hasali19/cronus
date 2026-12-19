@@ -21,6 +21,7 @@ import dev.hasali.cronus.R
 import dev.hasali.cronus.data.AppDetails
 import dev.hasali.cronus.install.InstallState
 import dev.hasali.cronus.install.InstalledApp
+import dev.hasali.cronus.install.isActive
 
 fun TransformingLazyColumnScope.installButtons(
     app: AppDetails,
@@ -30,7 +31,7 @@ fun TransformingLazyColumnScope.installButtons(
     onUninstall: () -> Unit,
     spec: TransformationSpec,
 ) {
-    val isInstalling = state != null && state !is InstallState.Failed
+    val isInstalling = state.isActive
     if (isInstalling || installed == null || installed.versionCode < app.version.code) {
         installButton(isUpdate = installed != null, state, onInstall, spec)
     }
@@ -49,9 +50,10 @@ private fun TransformingLazyColumnScope.installButton(
     item {
         val context = LocalContext.current
         val label = when (state) {
+            InstallState.Waiting -> R.string.waiting
             is InstallState.Downloading -> R.string.downloading
             InstallState.Installing, is InstallState.NeedsConfirmation -> R.string.installing
-            is InstallState.Failed, null -> if (isUpdate) R.string.update else R.string.install
+            is InstallState.Failed, InstallState.Deferred, null -> if (isUpdate) R.string.update else R.string.install
         }
         Button(
             onClick = {
@@ -63,10 +65,18 @@ private fun TransformingLazyColumnScope.installButton(
                 }
             },
             modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
-            enabled = state !is InstallState.Downloading && state !is InstallState.Installing,
+            enabled = !state.isActive || state is InstallState.NeedsConfirmation,
             transformation = SurfaceTransformation(spec),
-            secondaryLabel = (state as? InstallState.Downloading)?.let {
-                { Text(stringResource(R.string.percent, it.percent)) }
+            secondaryLabel = when (state) {
+                is InstallState.Downloading -> {
+                    { Text(stringResource(R.string.percent, state.percent)) }
+                }
+
+                InstallState.Deferred -> {
+                    { Text(stringResource(R.string.deferred)) }
+                }
+
+                else -> null
             },
             label = { Text(stringResource(label)) },
         )

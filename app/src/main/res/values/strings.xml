@@ -45,6 +45,13 @@
     <string name="installed">Installed</string>
     <string name="downloading">Downloading</string>
     <string name="installing">Installing</string>
+    <string name="deferred">Waiting for app to close</string>
+    <string name="waiting">Waiting</string>
+    <string name="updating_app">Updating %1$s</string>
+    <string name="updated_to">Updated to %1$s</string>
+    <string name="updates_available">Updates available</string>
+    <string name="channel_progress">Update progress</string>
+    <string name="channel_updated">Updated apps</string>
     <string name="error_download">Download failed</string>
     <string name="error_install">Installation failed</string>
     <string name="error_install_blocked">Installation was blocked by the system</string>
@@ -62,4 +69,8 @@
     <string name="error_index_signature">Signature could not be verified</string>
     <string name="error_index_outdated">Server returned an older index</string>
     <string name="error_index_invalid">Index could not be read</string>
+    <plurals name="updates_available">
+        <item quantity="one">%1$d update available</item>
+        <item quantity="other">%1$d updates available</item>
+    </plurals>
 </resources>

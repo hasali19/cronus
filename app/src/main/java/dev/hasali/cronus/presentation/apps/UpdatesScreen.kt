@@ -36,6 +36,8 @@ import dev.hasali.cronus.data.AppRelease
 import dev.hasali.cronus.install.AppInstaller
 import dev.hasali.cronus.install.AppUpdates
 import dev.hasali.cronus.install.InstallState
+import dev.hasali.cronus.install.UpdateNotifications
+import dev.hasali.cronus.install.isActive
 import dev.hasali.cronus.presentation.cronusApplication
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -71,7 +73,7 @@ fun UpdatesScreen(
                     modifier = Modifier.fillMaxWidth()
                         .transformedHeight(this, transformationSpec)
                         .minimumVerticalContentPadding(ButtonDefaults.minimumVerticalListContentPadding),
-                    enabled = updates.any { !it.isInstalling },
+                    enabled = updates.any { !it.state.isActive },
                     transformation = SurfaceTransformation(transformationSpec),
                     label = { Text(stringResource(R.string.update_all)) },
                 )
@@ -111,6 +113,10 @@ private fun UpdateStatus(update: AppUpdate) {
             overflow = TextOverflow.Ellipsis,
         )
 
+        InstallState.Waiting -> Text(stringResource(R.string.waiting))
+
+        InstallState.Deferred -> Text(stringResource(R.string.deferred))
+
         is InstallState.Downloading -> {
             val percent = stringResource(R.string.percent, state.percent)
             Text("${stringResource(R.string.downloading)} · $percent")
@@ -124,14 +130,17 @@ private fun UpdateStatus(update: AppUpdate) {
     }
 }
 
-data class AppUpdate(val release: AppRelease, val state: InstallState?) {
-    val isInstalling: Boolean get() = state != null && state !is InstallState.Failed
-}
+data class AppUpdate(val release: AppRelease, val state: InstallState?)
 
 class UpdatesViewModel(
     appUpdates: AppUpdates,
     private val appInstaller: AppInstaller,
+    notifications: UpdateNotifications,
 ) : ViewModel() {
+    init {
+        notifications.cancelAvailable()
+    }
+
     /** Null while loading. */
     val updates: StateFlow<List<AppUpdate>?> =
         combine(appUpdates.observe(), appInstaller.states) { releases, states ->
@@ -140,7 +149,7 @@ class UpdatesViewModel(
 
     fun updateAll() {
         updates.value.orEmpty()
-            .filter { !it.isInstalling }
+            .filter { !it.state.isActive }
             .forEach { appInstaller.start(it.release.app.packageName) }
     }
 
@@ -148,7 +157,11 @@ class UpdatesViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val application = cronusApplication()
-                UpdatesViewModel(application.appUpdates, application.appInstaller)
+                UpdatesViewModel(
+                    application.appUpdates,
+                    application.appInstaller,
+                    application.updateNotifications,
+                )
             }
         }
     }

@@ -69,6 +69,7 @@ class AppStore(
                         ),
                         versionName = version.versionName,
                         versionCode = version.versionCode,
+                        targetSdk = version.manifest.usesSdk?.targetSdkVersion ?: 1,
                         signers = version.signer?.sha256.orEmpty(),
                     )
                 }
@@ -178,6 +179,7 @@ data class AppRelease(
     val app: AppListItem,
     val versionName: String,
     val versionCode: Long,
+    val targetSdk: Int,
     val signers: List<String>,
 )
 

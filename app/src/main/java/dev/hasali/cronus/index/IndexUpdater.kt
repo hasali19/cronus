@@ -125,13 +125,14 @@ class IndexUpdater(
         }
     }
 
-    suspend fun updateAll() = mutex.withLock {
+    /** Returns whether any repository was updated. */
+    suspend fun updateAll(): Boolean = mutex.withLock {
         _state.value = IndexUpdateState()
         updateEach(repositoryStore.getEnabled())
     }
 
-    /** Does nothing if the repository is disabled. */
-    suspend fun update(repositoryId: Long) = mutex.withLock {
+    /** Does nothing if the repository is disabled. Returns whether it was updated. */
+    suspend fun update(repositoryId: Long): Boolean = mutex.withLock {
         _state.update { state ->
             state.copy(failures = state.failures.filter { it.repositoryId != repositoryId })
         }
@@ -139,11 +140,13 @@ class IndexUpdater(
         updateEach(listOfNotNull(repository?.takeIf { it.enabled }))
     }
 
-    private suspend fun updateEach(repositories: List<Repository>) {
+    private suspend fun updateEach(repositories: List<Repository>): Boolean {
+        var updated = false
         try {
             for (repository in repositories) {
                 try {
                     update(repository)
+                    updated = true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -156,6 +159,7 @@ class IndexUpdater(
         } finally {
             _state.update { it.copy(progress = null) }
         }
+        return updated
     }
 
     private suspend fun update(repository: Repository) {

@@ -1,10 +1,15 @@
 package dev.hasali.cronus.presentation
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
@@ -26,25 +31,56 @@ import dev.hasali.cronus.presentation.repos.RepositoryListScreen
 import dev.hasali.cronus.presentation.search.SearchScreen
 import dev.hasali.cronus.presentation.search.SearchViewModel
 import dev.hasali.cronus.presentation.theme.CronusTheme
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    /** Routes to open from notifications. */
+    private val routes = Channel<String>(Channel.CONFLATED)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         setContent {
-            CronusApp()
+            CronusApp(routes)
         }
-        if (savedInstanceState == null) updateNewRepositories()
+        if (savedInstanceState == null) {
+            openRoute(intent)
+            updateNewRepositories()
+            if (SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRoute(intent)
+    }
+
+    private fun openRoute(intent: Intent) {
+        val route = when (intent.action) {
+            ACTION_SHOW_UPDATES -> Routes.UPDATES
+            ACTION_SHOW_APP -> intent.getStringExtra(EXTRA_PACKAGE_NAME)?.let(Routes::appDetail)
+            else -> null
+        }
+        if (route != null) routes.trySend(route)
     }
 
     private fun updateNewRepositories() {
         val application = application as CronusApplication
         lifecycleScope.launch {
             application.repositoryStore.getNeverUpdated().forEach {
-                IndexUpdateWorker.start(application, it.id)
+                IndexUpdateWorker.startAutomatically(application, it.id)
             }
         }
+    }
+
+    companion object {
+        const val ACTION_SHOW_UPDATES = "dev.hasali.cronus.action.SHOW_UPDATES"
+        const val ACTION_SHOW_APP = "dev.hasali.cronus.action.SHOW_APP"
+        const val EXTRA_PACKAGE_NAME = "dev.hasali.cronus.extra.PACKAGE_NAME"
     }
 }
 
@@ -64,7 +100,7 @@ private object Routes {
 }
 
 @Composable
-fun CronusApp() {
+fun CronusApp(routes: ReceiveChannel<String>) {
     CronusTheme {
         AppScaffold {
             val navController = rememberSwipeDismissableNavController()
@@ -106,6 +142,11 @@ fun CronusApp() {
                     arguments = listOf(navArgument("id") { type = NavType.LongType }),
                 ) {
                     RepositoryDetailScreen(onRemoved = { navController.popBackStack() })
+                }
+            }
+            LaunchedEffect(navController) {
+                for (route in routes) {
+                    navController.navigate(route) { popUpTo(Routes.HOME) }
                 }
             }
         }

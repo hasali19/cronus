@@ -16,13 +16,20 @@ import dev.hasali.cronus.index.WatchAppChecker
 import dev.hasali.cronus.install.AppInstaller
 import dev.hasali.cronus.install.AppUpdates
 import dev.hasali.cronus.install.InstalledApps
+import dev.hasali.cronus.install.UpdateNotifications
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.fdroid.CompatibilityCheckerImpl
 import org.fdroid.download.DownloadRequest
 import org.fdroid.download.HttpManager
 import org.fdroid.download.coil.DownloadRequestFetcher
 
 class CronusApplication : Application(), SingletonImageLoader.Factory {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     val database: CronusDatabase by lazy {
         val schema = CronusDatabase.Schema
         val callback = object : AndroidSqliteDriver.Callback(schema) {
@@ -52,17 +59,22 @@ class CronusApplication : Application(), SingletonImageLoader.Factory {
         )
     }
 
+    val updateNotifications: UpdateNotifications by lazy { UpdateNotifications(this) }
+
     val appInstaller: AppInstaller by lazy {
-        AppInstaller(this, appStore, httpManager, File(cacheDir, "apks"))
+        AppInstaller(this, appStore, httpManager, updateNotifications, File(cacheDir, "apks"))
     }
 
     val installedApps: InstalledApps by lazy { InstalledApps(this) }
 
-    val appUpdates: AppUpdates by lazy { AppUpdates(appStore, installedApps) }
+    val appUpdates: AppUpdates by lazy {
+        AppUpdates(appStore, installedApps, appInstaller, updateNotifications)
+    }
 
     override fun onCreate() {
         super.onCreate()
         IndexUpdateWorker.schedulePeriodic(this)
+        scope.launch { updateNotifications.showProgress(appInstaller.states) }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
