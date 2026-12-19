@@ -16,15 +16,27 @@ android {
         applicationId = "dev.hasali.cronus"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.environmentVariable("VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = "1.0.$versionCode"
+    }
 
+    signingConfigs {
+        val keystore = providers.environmentVariable("SIGNING_KEYSTORE").orNull
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = providers.environmentVariable("SIGNING_PASSWORD").get()
+                keyAlias = "cronus"
+                keyPassword = storePassword
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
-                enable = false
+                enable = true
             }
         }
     }
