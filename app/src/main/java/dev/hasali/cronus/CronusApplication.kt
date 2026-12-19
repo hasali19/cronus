@@ -10,6 +10,7 @@ import coil3.key.Keyer
 import dev.hasali.cronus.data.AppStore
 import dev.hasali.cronus.data.CronusDatabase
 import dev.hasali.cronus.data.RepositoryStore
+import dev.hasali.cronus.index.IndexUpdateWorker
 import dev.hasali.cronus.index.IndexUpdater
 import dev.hasali.cronus.index.WatchAppChecker
 import dev.hasali.cronus.install.AppInstaller
@@ -35,12 +36,13 @@ class CronusApplication : Application(), SingletonImageLoader.Factory {
         RepositoryStore(database.repositoryQueries)
     }
 
-    val appStore: AppStore by lazy { AppStore(database) }
+    val appStore: AppStore by lazy { AppStore(database.appQueries) }
 
     private val httpManager: HttpManager by lazy { HttpManager(userAgent = "Cronus") }
 
     val indexUpdater: IndexUpdater by lazy {
         IndexUpdater(
+            database,
             repositoryStore,
             appStore,
             httpManager,
@@ -54,6 +56,11 @@ class CronusApplication : Application(), SingletonImageLoader.Factory {
     }
 
     val installedApps: InstalledApps by lazy { InstalledApps(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        IndexUpdateWorker.schedulePeriodic(this)
+    }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)

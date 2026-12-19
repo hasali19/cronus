@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,9 +32,9 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import dev.hasali.cronus.R
-import dev.hasali.cronus.data.RepositoryStore
 import dev.hasali.cronus.data.normalizeFingerprint
 import dev.hasali.cronus.data.parseRepositoryAddress
+import dev.hasali.cronus.index.IndexUpdater
 import dev.hasali.cronus.presentation.cronusApplication
 import dev.hasali.cronus.presentation.rememberTextInput
 import kotlinx.coroutines.launch
@@ -60,13 +61,25 @@ fun AddRepositoryScreen(
         edgeButton = {
             EdgeButton(
                 onClick = { viewModel.submit(onAdded) },
-                enabled = viewModel.address.isNotBlank(),
+                enabled = viewModel.address.isNotBlank() && !viewModel.isAdding,
             ) {
-                Text(stringResource(R.string.add))
+                val percent = viewModel.percent
+                Text(
+                    when {
+                        !viewModel.isAdding -> stringResource(R.string.add)
+                        percent != null -> stringResource(R.string.percent, percent)
+                        else -> stringResource(R.string.processing)
+                    }
+                )
             }
         },
     ) { contentPadding ->
-        TransformingLazyColumn(contentPadding = contentPadding, state = listState) {
+        TransformingLazyColumn(
+            // The app would be frozen when the screen turns off
+            modifier = if (viewModel.isAdding) Modifier.keepScreenOn() else Modifier,
+            contentPadding = contentPadding,
+            state = listState,
+        ) {
             item {
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
@@ -81,6 +94,7 @@ fun AddRepositoryScreen(
                     label = label,
                     value = viewModel.valueOf(field),
                     placeholder = field.placeholder,
+                    enabled = !viewModel.isAdding,
                     onClick = { openTextInput(field.name, label) },
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
                     transformation = SurfaceTransformation(transformationSpec),
@@ -108,6 +122,7 @@ private fun FieldButton(
     label: String,
     value: String,
     @StringRes placeholder: Int,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
     transformation: SurfaceTransformation,
@@ -115,6 +130,7 @@ private fun FieldButton(
     Button(
         onClick = onClick,
         modifier = modifier,
+        enabled = enabled,
         transformation = transformation,
         colors = ButtonDefaults.filledTonalButtonColors(),
         secondaryLabel = {
@@ -128,7 +144,7 @@ private fun FieldButton(
     )
 }
 
-class AddRepositoryViewModel(private val store: RepositoryStore) : ViewModel() {
+class AddRepositoryViewModel(private val indexUpdater: IndexUpdater) : ViewModel() {
     var address by mutableStateOf("")
     var fingerprint by mutableStateOf("")
     var name by mutableStateOf("")
@@ -136,7 +152,12 @@ class AddRepositoryViewModel(private val store: RepositoryStore) : ViewModel() {
     @get:StringRes
     var error by mutableStateOf<Int?>(null)
 
-    private var submitting = false
+    var isAdding by mutableStateOf(false)
+        private set
+
+    /** Null while the index is being processed. */
+    var percent by mutableStateOf<Int?>(null)
+        private set
 
     fun valueOf(field: RepositoryField): String = when (field) {
         RepositoryField.Address -> address
@@ -154,7 +175,7 @@ class AddRepositoryViewModel(private val store: RepositoryStore) : ViewModel() {
     }
 
     fun submit(onAdded: () -> Unit) {
-        if (submitting) return
+        if (isAdding) return
 
         val parsed = parseRepositoryAddress(address)
         if (parsed == null) {
@@ -171,20 +192,21 @@ class AddRepositoryViewModel(private val store: RepositoryStore) : ViewModel() {
             }
         }
 
-        submitting = true
+        error = null
+        percent = 0
+        isAdding = true
         viewModelScope.launch {
-            val result = store.add(name.ifBlank { parsed.host }, parsed.url, fingerprint)
-            submitting = false
-            when (result) {
-                is RepositoryStore.AddResult.Added -> onAdded()
-                RepositoryStore.AddResult.AlreadyExists -> error = R.string.error_already_exists
+            error = indexUpdater.add(name.ifBlank { parsed.host }, parsed.url, fingerprint) {
+                percent = it
             }
+            isAdding = false
+            if (error == null) onAdded()
         }
     }
 
     companion object {
         val Factory = viewModelFactory {
-            initializer { AddRepositoryViewModel(cronusApplication().repositoryStore) }
+            initializer { AddRepositoryViewModel(cronusApplication().indexUpdater) }
         }
     }
 }

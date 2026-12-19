@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import org.fdroid.LocaleChooser.getBestLocale
@@ -21,10 +20,9 @@ import org.fdroid.index.v2.MetadataV2
 import org.fdroid.index.v2.PackageVersionV2
 
 class AppStore(
-    private val database: CronusDatabase,
+    private val queries: AppQueries,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val queries = database.appQueries
     private val json = IndexParser.json
 
     /** Finds the apps containing every word of the query, best matches first. */
@@ -73,37 +71,24 @@ class AppStore(
             }
             .flowOn(dispatcher)
 
-    /** @throws IncompleteDiffException if a diff can't be applied without the full index. */
-    suspend fun applyIndex(repositoryId: Long, info: IndexInfo, content: IndexContent) =
-        withContext(dispatcher) {
-            database.transaction {
-                // The repository may have been removed while its index was downloading
-                database.repositoryQueries.selectById(repositoryId).executeAsOneOrNull()
-                    ?: return@transaction
+    /** Must be called in a transaction. */
+    fun replaceAll(repositoryId: Long, apps: List<IndexedApp>) {
+        val locales = LocaleListCompat.getDefault()
+        queries.deleteByRepository(repositoryId)
+        apps.forEach { upsert(repositoryId, it, locales) }
+    }
 
-                val locales = LocaleListCompat.getDefault()
-                when (content) {
-                    is IndexContent.Full -> {
-                        queries.deleteByRepository(repositoryId)
-                        content.apps.forEach {
-                            upsert(repositoryId, it, locales)
-                        }
-                    }
-
-                    is IndexContent.Diff -> content.changes.forEach { [packageName, change] ->
-                        applyChange(repositoryId, packageName, change, locales)
-                    }
-                }
-
-                database.repositoryQueries.setIndexed(
-                    name = info.name,
-                    fingerprint = info.fingerprint,
-                    timestamp = info.timestamp,
-                    sdk = info.sdk,
-                    id = repositoryId,
-                )
-            }
+    /**
+     * Must be called in a transaction. Changes are by package name, null if the app was removed.
+     *
+     * @throws IncompleteDiffException if the changes can't be applied without the full index.
+     */
+    fun applyChanges(repositoryId: Long, changes: Map<String, AppChange?>) {
+        val locales = LocaleListCompat.getDefault()
+        changes.forEach { [packageName, change] ->
+            applyChange(repositoryId, packageName, change, locales)
         }
+    }
 
     private fun applyChange(
         repositoryId: Long,
@@ -153,12 +138,3 @@ class AppStore(
 }
 
 private val versionsSerializer = MapSerializer(String.serializer(), PackageVersionV2.serializer())
-
-data class IndexInfo(val name: String, val fingerprint: String, val timestamp: Long, val sdk: Long)
-
-sealed interface IndexContent {
-    data class Full(val apps: List<IndexedApp>) : IndexContent
-
-    /** Changes by package name, null if the app was removed. */
-    data class Diff(val changes: Map<String, AppChange?>) : IndexContent
-}

@@ -8,7 +8,8 @@ CREATE TABLE repository (
     enabled INTEGER AS Boolean NOT NULL DEFAULT 1,
     official INTEGER AS Boolean NOT NULL DEFAULT 0,
     index_timestamp INTEGER,
-    index_sdk INTEGER
+    index_sdk INTEGER,
+    last_updated INTEGER
 );
 
 CREATE TRIGGER repository_protect_official
@@ -33,6 +34,9 @@ SELECT * FROM repository ORDER BY official DESC, name COLLATE NOCASE;
 selectEnabled:
 SELECT * FROM repository WHERE enabled = 1 ORDER BY official DESC, name COLLATE NOCASE;
 
+selectNeverUpdated:
+SELECT * FROM repository WHERE enabled = 1 AND last_updated IS NULL;
+
 selectById:
 SELECT * FROM repository WHERE id = ?;
 
@@ -49,6 +53,9 @@ setIndexed:
 UPDATE repository
 SET name = :name, fingerprint = :fingerprint, index_timestamp = :timestamp, index_sdk = :sdk
 WHERE id = :id;
+
+setLastUpdated:
+UPDATE repository SET last_updated = ? WHERE id = ?;
 
 delete:
 DELETE FROM repository WHERE id = ?;

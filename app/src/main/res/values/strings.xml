@@ -48,8 +48,10 @@
     <string name="error_install_conflict">The installed app is from a different source. Uninstall it first</string>
     <string name="error_install_incompatible">This app is not compatible with your watch</string>
     <string name="error_install_storage">Not enough storage</string>
-    <string name="update_needed">Update first to get apps</string>
-    <string name="update_index">Update</string>
+    <string name="update_needed">Update your repositories first</string>
+    <string name="update_all">Update all</string>
+    <string name="last_updated">Last updated: %1$s</string>
+    <string name="never_updated">Never updated</string>
     <string name="updating">Updating</string>
     <string name="processing">Processing</string>
     <string name="percent">%1$d%%</string>

@@ -6,12 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import dev.hasali.cronus.CronusApplication
+import dev.hasali.cronus.index.IndexUpdateWorker
 import dev.hasali.cronus.presentation.apps.AppDetailScreen
 import dev.hasali.cronus.presentation.apps.AppDetailViewModel
 import dev.hasali.cronus.presentation.home.HomeScreen
@@ -21,6 +24,7 @@ import dev.hasali.cronus.presentation.repos.RepositoryListScreen
 import dev.hasali.cronus.presentation.search.SearchScreen
 import dev.hasali.cronus.presentation.search.SearchViewModel
 import dev.hasali.cronus.presentation.theme.CronusTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +32,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             CronusApp()
+        }
+        if (savedInstanceState == null) updateNewRepositories()
+    }
+
+    private fun updateNewRepositories() {
+        val application = application as CronusApplication
+        lifecycleScope.launch {
+            application.repositoryStore.getNeverUpdated().forEach {
+                IndexUpdateWorker.start(application, it.id)
+            }
         }
     }
 }

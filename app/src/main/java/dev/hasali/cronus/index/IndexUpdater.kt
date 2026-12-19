@@ -4,11 +4,11 @@ import android.os.Build.VERSION.SDK_INT
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.os.LocaleListCompat
+import app.cash.sqldelight.Transacter
 import dev.hasali.cronus.R
 import dev.hasali.cronus.data.AppChange
 import dev.hasali.cronus.data.AppStore
 import dev.hasali.cronus.data.IncompleteDiffException
-import dev.hasali.cronus.data.IndexContent
 import dev.hasali.cronus.data.IndexInfo
 import dev.hasali.cronus.data.IndexedApp
 import dev.hasali.cronus.data.Repository
@@ -24,7 +24,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import org.fdroid.CompatibilityChecker
@@ -53,14 +57,18 @@ data class IndexUpdateState(
 ) {
     /** [percent] is null while the index is being processed. */
     data class Progress(val repositoryName: String, val percent: Int?)
-    data class Failure(val repositoryName: String, @get:StringRes val reason: Int)
+    data class Failure(
+        val repositoryId: Long,
+        val repositoryName: String,
+        @get:StringRes val reason: Int,
+    )
 }
 
 /**
- * Downloads the apps accepted by the [compatibilityChecker] from all enabled repositories into the
- * [AppStore].
+ * Downloads the apps accepted by the [compatibilityChecker] from the repositories into the [AppStore].
  */
 class IndexUpdater(
+    private val transacter: Transacter,
     private val repositoryStore: RepositoryStore,
     private val appStore: AppStore,
     private val httpManager: HttpManager,
@@ -68,24 +76,85 @@ class IndexUpdater(
     private val cacheDir: File,
 ) {
     private val json = IndexParser.json
+    private val mutex = Mutex()
     private val _state = MutableStateFlow(IndexUpdateState())
     val state: StateFlow<IndexUpdateState> = _state.asStateFlow()
 
-    suspend fun updateAll() {
-        val failures = mutableListOf<IndexUpdateState.Failure>()
+    /**
+     * Adds a repository only if its index can be fetched. Returns the error message otherwise.
+     *
+     * [onProgress] gets null while the index is being processed.
+     */
+    suspend fun add(
+        name: String,
+        address: String,
+        fingerprint: String?,
+        onProgress: (percent: Int?) -> Unit,
+    ): Int? {
+        if (repositoryStore.exists(address)) return R.string.error_already_exists
+        val repository = Repository(
+            id = 0,
+            name = name,
+            address = address,
+            fingerprint = fingerprint,
+            enabled = true,
+            official = false,
+            index_timestamp = null,
+            index_sdk = null,
+            last_updated = null,
+        )
         try {
-            for (repository in repositoryStore.getEnabled()) {
+            val dir = File(cacheDir, "new").apply { mkdirs() }
+            val [certificate, entry] = downloadEntry(repository, dir)
+            val file = downloadIndex(entry.index, repository, dir, onProgress)
+            val index = runInterruptible(Dispatchers.IO) { readIndex(file, entry) }
+            val info = indexInfo(repository, index.name, certificate, entry)
+            withContext(Dispatchers.IO) {
+                transacter.transaction {
+                    val id = repositoryStore.insert(info.name, address, info.fingerprint)
+                    saveIndex(id, info, index.content)
+                }
+            }
+            file.delete()
+            return null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to add $address", e)
+            return e.reason()
+        }
+    }
+
+    suspend fun updateAll() = mutex.withLock {
+        _state.value = IndexUpdateState()
+        updateEach(repositoryStore.getEnabled())
+    }
+
+    /** Does nothing if the repository is disabled. */
+    suspend fun update(repositoryId: Long) = mutex.withLock {
+        _state.update { state ->
+            state.copy(failures = state.failures.filter { it.repositoryId != repositoryId })
+        }
+        val repository = withContext(Dispatchers.IO) { repositoryStore.get(repositoryId) }
+        updateEach(listOfNotNull(repository?.takeIf { it.enabled }))
+    }
+
+    private suspend fun updateEach(repositories: List<Repository>) {
+        try {
+            for (repository in repositories) {
                 try {
                     update(repository)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to update ${repository.address}", e)
-                    failures += IndexUpdateState.Failure(repository.name, e.reason())
+                    val failure =
+                        IndexUpdateState.Failure(repository.id, repository.name, e.reason())
+                    _state.update { it.copy(failures = it.failures + failure) }
                 }
             }
         } finally {
-            _state.value = IndexUpdateState(failures = failures)
+            _state.update { it.copy(progress = null) }
         }
     }
 
@@ -101,7 +170,12 @@ class IndexUpdater(
 
         // A system update can change which apps are installable
         if (currentTimestamp != null && repository.index_sdk == SDK_INT.toLong()) {
-            if (entry.timestamp == currentTimestamp) return
+            if (entry.timestamp == currentTimestamp) {
+                withContext(Dispatchers.IO) {
+                    repositoryStore.setLastUpdated(repository.id, System.currentTimeMillis())
+                }
+                return
+            }
             val diff = entry.getDiff(currentTimestamp)
             if (diff != null) {
                 try {
@@ -125,26 +199,57 @@ class IndexUpdater(
         entry: Entry,
         dir: File,
     ) {
-        val file = File(dir, indexFile.sha256)
-        // Partial downloads of the same file are resumed, others are obsolete
-        dir.listFiles()?.filter { it != file }?.forEach { it.delete() }
-        httpManager.download(indexFile.toRequest(repository.address), file) {
-            setProgress(repository, it)
-        }
-
-        setProgress(repository, null)
+        val file = downloadIndex(indexFile, repository, dir) { setProgress(repository, it) }
         val index = runInterruptible(Dispatchers.IO) {
             if (isDiff) readDiff(file, entry) else readIndex(file, entry)
         }
-        val info = IndexInfo(
-            name = index.name?.takeIf { repository.hasDefaultName() } ?: repository.name,
-            fingerprint = repository.fingerprint ?: IndexUtils.getFingerprint(certificate).uppercase(),
-            timestamp = entry.timestamp,
-            sdk = SDK_INT.toLong(),
-        )
-        appStore.applyIndex(repository.id, info, index.content)
+        val info = indexInfo(repository, index.name, certificate, entry)
+        withContext(Dispatchers.IO) {
+            transacter.transaction {
+                // The repository may have been removed while its index was downloading
+                repositoryStore.get(repository.id) ?: return@transaction
+                saveIndex(repository.id, info, index.content)
+            }
+        }
         file.delete()
     }
+
+    /** Must be called in a transaction. */
+    private fun saveIndex(repositoryId: Long, info: IndexInfo, content: IndexContent) {
+        when (content) {
+            is IndexContent.Full -> appStore.replaceAll(repositoryId, content.apps)
+            is IndexContent.Diff -> appStore.applyChanges(repositoryId, content.changes)
+        }
+        repositoryStore.setIndexed(repositoryId, info)
+        repositoryStore.setLastUpdated(repositoryId, System.currentTimeMillis())
+    }
+
+    /** [onProgress] gets null once the index is being processed. */
+    private suspend fun downloadIndex(
+        indexFile: EntryFileV2,
+        repository: Repository,
+        dir: File,
+        onProgress: (percent: Int?) -> Unit,
+    ): File {
+        val file = File(dir, indexFile.sha256)
+        // Partial downloads of the same file are resumed, others are obsolete
+        dir.listFiles()?.filter { it != file }?.forEach { it.delete() }
+        httpManager.download(indexFile.toRequest(repository.address), file, onProgress)
+        onProgress(null)
+        return file
+    }
+
+    private fun indexInfo(
+        repository: Repository,
+        indexName: String?,
+        certificate: String,
+        entry: Entry,
+    ) = IndexInfo(
+        name = indexName?.takeIf { repository.hasDefaultName() } ?: repository.name,
+        fingerprint = repository.fingerprint ?: IndexUtils.getFingerprint(certificate).uppercase(),
+        timestamp = entry.timestamp,
+        sdk = SDK_INT.toLong(),
+    )
 
     private suspend fun downloadEntry(repository: Repository, dir: File): Pair<String, Entry> {
         val file = File(dir, "entry.jar")
@@ -226,11 +331,20 @@ class IndexUpdater(
     )
 
     private fun setProgress(repository: Repository, percent: Int?) {
-        _state.value = IndexUpdateState(IndexUpdateState.Progress(repository.name, percent))
+        _state.update {
+            it.copy(progress = IndexUpdateState.Progress(repository.name, percent))
+        }
     }
 }
 
 private class IndexData(val name: String?, val content: IndexContent)
+
+private sealed interface IndexContent {
+    class Full(val apps: List<IndexedApp>) : IndexContent
+
+    /** Changes by package name, null if the app was removed. */
+    class Diff(val changes: Map<String, AppChange?>) : IndexContent
+}
 
 private fun Repository.hasDefaultName() = name == parseRepositoryAddress(address)?.host
 

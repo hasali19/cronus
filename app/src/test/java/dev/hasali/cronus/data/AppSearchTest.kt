@@ -116,7 +116,7 @@ class AppSearchTest {
 
     private fun search(query: String) = results(query).map { it.name }
 
-    private fun results(query: String) = runBlocking { AppStore(database).search(query).first() }
+    private fun results(query: String) = runBlocking { AppStore(database.appQueries).search(query).first() }
 
     private fun addRepository(): Long {
         database.repositoryQueries.insert("other", "https://example.org/repo", null)

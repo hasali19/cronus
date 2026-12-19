@@ -1,5 +1,7 @@
 package dev.hasali.cronus.presentation.repos
 
+import android.app.Application
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -22,6 +25,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
@@ -38,6 +42,9 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import dev.hasali.cronus.R
 import dev.hasali.cronus.data.Repository
 import dev.hasali.cronus.data.RepositoryStore
+import dev.hasali.cronus.index.IndexUpdateState
+import dev.hasali.cronus.index.IndexUpdateWorker
+import dev.hasali.cronus.index.IndexUpdater
 import dev.hasali.cronus.presentation.cronusApplication
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +57,7 @@ fun RepositoryDetailScreen(
     viewModel: RepositoryDetailViewModel = viewModel(factory = RepositoryDetailViewModel.Factory),
 ) {
     val repository by viewModel.repository.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val listState = rememberTransformingLazyColumnState()
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
 
@@ -69,12 +77,12 @@ fun RepositoryDetailScreen(
                 }
             },
         ) { contentPadding ->
-            RepositoryDetails(repo, listState, contentPadding, viewModel::setEnabled)
+            RepositoryDetails(repo, updateState, listState, contentPadding, viewModel)
         }
     } else {
         ScreenScaffold(scrollState = listState) { contentPadding ->
             if (repo != null) {
-                RepositoryDetails(repo, listState, contentPadding, viewModel::setEnabled)
+                RepositoryDetails(repo, updateState, listState, contentPadding, viewModel)
             }
         }
     }
@@ -98,9 +106,10 @@ fun RepositoryDetailScreen(
 @Composable
 private fun RepositoryDetails(
     repo: Repository,
+    updateState: IndexUpdateState,
     listState: TransformingLazyColumnState,
     contentPadding: PaddingValues,
-    onEnabledChange: (Boolean) -> Unit,
+    viewModel: RepositoryDetailViewModel,
 ) {
     val transformationSpec = rememberTransformationSpec()
     TransformingLazyColumn(contentPadding = contentPadding, state = listState) {
@@ -125,10 +134,29 @@ private fun RepositoryDetails(
         item {
             SwitchButton(
                 checked = repo.enabled,
-                onCheckedChange = onEnabledChange,
+                onCheckedChange = viewModel::setEnabled,
                 modifier = Modifier.fillMaxWidth().transformedHeight(this, transformationSpec),
                 transformation = SurfaceTransformation(transformationSpec),
                 label = { Text(stringResource(R.string.enabled)) },
+            )
+        }
+        if (repo.enabled) {
+            updateButton(
+                R.string.update,
+                updateState.progress,
+                onClick = viewModel::update,
+                transformationSpec,
+            )
+            items(updateState.failures.filter { it.repositoryId == repo.id }) {
+                UpdateFailureText(stringResource(it.reason))
+            }
+        }
+        item {
+            LastUpdatedText(
+                repo.last_updated,
+                modifier = Modifier.fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .transformedHeight(this, transformationSpec),
             )
         }
         item {
@@ -140,6 +168,26 @@ private fun RepositoryDetails(
             )
         }
     }
+}
+
+@Composable
+private fun LastUpdatedText(timestamp: Long?, modifier: Modifier = Modifier) {
+    val text = if (timestamp == null) {
+        stringResource(R.string.never_updated)
+    } else {
+        val time = DateUtils.formatDateTime(
+            LocalContext.current,
+            timestamp,
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+        )
+        stringResource(R.string.last_updated, time)
+    }
+    Text(
+        text,
+        modifier = modifier,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
@@ -160,15 +208,24 @@ private fun FingerprintText(fingerprint: String?, modifier: Modifier = Modifier)
 
 class RepositoryDetailViewModel(
     savedStateHandle: SavedStateHandle,
+    private val application: Application,
     private val store: RepositoryStore,
+    indexUpdater: IndexUpdater,
 ) : ViewModel() {
     private val id: Long = checkNotNull(savedStateHandle["id"])
 
     val repository: StateFlow<Repository?> = store.observe(id)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val updateState: StateFlow<IndexUpdateState> = indexUpdater.state
+
+    fun update() = IndexUpdateWorker.start(application, id)
+
     fun setEnabled(enabled: Boolean) {
-        viewModelScope.launch { store.setEnabled(id, enabled) }
+        viewModelScope.launch {
+            store.setEnabled(id, enabled)
+            if (enabled) update()
+        }
     }
 
     fun remove(onRemoved: () -> Unit) {
@@ -183,7 +240,13 @@ class RepositoryDetailViewModel(
     companion object {
         val Factory = viewModelFactory {
             initializer {
-                RepositoryDetailViewModel(createSavedStateHandle(), cronusApplication().repositoryStore)
+                val application = cronusApplication()
+                RepositoryDetailViewModel(
+                    createSavedStateHandle(),
+                    application,
+                    application.repositoryStore,
+                    application.indexUpdater,
+                )
             }
         }
     }
