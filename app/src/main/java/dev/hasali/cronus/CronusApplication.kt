@@ -14,6 +14,7 @@ import dev.hasali.cronus.index.IndexUpdateWorker
 import dev.hasali.cronus.index.IndexUpdater
 import dev.hasali.cronus.index.WatchAppChecker
 import dev.hasali.cronus.install.AppInstaller
+import dev.hasali.cronus.install.AppUpdates
 import dev.hasali.cronus.install.InstalledApps
 import java.io.File
 import org.fdroid.CompatibilityCheckerImpl
@@ -56,6 +57,8 @@ class CronusApplication : Application(), SingletonImageLoader.Factory {
     }
 
     val installedApps: InstalledApps by lazy { InstalledApps(this) }
+
+    val appUpdates: AppUpdates by lazy { AppUpdates(appStore, installedApps) }
 
     override fun onCreate() {
         super.onCreate()

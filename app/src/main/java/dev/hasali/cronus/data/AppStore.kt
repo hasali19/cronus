@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
+import java.text.Normalizer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import org.fdroid.LocaleChooser.getBestLocale
+import org.fdroid.download.DownloadRequest
 import org.fdroid.index.IndexParser
 import org.fdroid.index.v2.FileV2
 import org.fdroid.index.v2.MetadataV2
@@ -42,7 +44,36 @@ class AppStore(
 
     /** Emits the apps in alphabetical order. */
     fun observeAll(): Flow<List<AppListItem>> =
-        queries.selectAll(::appListItem).asFlow().mapToList(dispatcher)
+        queries.selectAll { packageName, name, summary, icon, _, repositoryName, repositoryAddress ->
+            appListItem(packageName, name, summary, icon, repositoryName, repositoryAddress)
+        }
+            .asFlow()
+            .mapToList(dispatcher)
+
+    /** Emits the suggested versions of the given apps in alphabetical order. */
+    fun observeReleases(packageNames: Set<String>): Flow<List<AppRelease>> =
+        queries.selectAll()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows ->
+                rows.filter { it.package_name in packageNames }.map {
+                    val version = decodeVersions(it.versions).values.suggested()
+                    AppRelease(
+                        app = appListItem(
+                            it.package_name,
+                            it.name,
+                            it.summary,
+                            it.icon,
+                            it.repository_name,
+                            it.repository_address,
+                        ),
+                        versionName = version.versionName,
+                        versionCode = version.versionCode,
+                        signers = version.signer?.sha256.orEmpty(),
+                    )
+                }
+            }
+            .flowOn(dispatcher)
 
     fun observeCount(): Flow<Long> = queries.countSearchable().asFlow().mapToOne(dispatcher)
 
@@ -134,6 +165,41 @@ class AppStore(
         json.decodeFromString(versionsSerializer, versions)
 }
 
+data class AppListItem(
+    val packageName: String,
+    val name: String,
+    val summary: String?,
+    val icon: DownloadRequest?,
+    val repositoryName: String,
+)
+
+/** [signers] are the SHA-256 hashes of the certificates, empty if the index doesn't have them. */
+data class AppRelease(
+    val app: AppListItem,
+    val versionName: String,
+    val versionCode: Long,
+    val signers: List<String>,
+)
+
+/**
+ * Returns the text to index. FTS4 only matches the beginning of words, so compound words are also
+ * split ("ImmichWear" gives "immich" and "wear") and the whole text is also joined, which lets
+ * "fdroid" match F-Droid.
+ */
+fun searchTerms(text: String): String {
+    val words = text.searchWords()
+    val parts = text.replace(CASE_BOUNDARY, " ").searchWords()
+    return (words + parts + words.joinToString("")).distinct().joinToString(" ")
+}
+
+/** Splits text into lowercase words without punctuation or diacritics. */
+fun String.searchWords(): List<String> =
+    Normalizer.normalize(this, Normalizer.Form.NFD)
+        .replace(DIACRITICS, "")
+        .lowercase()
+        .split(NON_ALPHANUMERIC)
+        .filter { it.isNotEmpty() }
+
 private fun appListItem(
     packageName: String,
     name: String,
@@ -150,3 +216,6 @@ private fun appListItem(
 )
 
 private val versionsSerializer = MapSerializer(String.serializer(), PackageVersionV2.serializer())
+private val CASE_BOUNDARY = Regex("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})")
+private val DIACRITICS = Regex("\\p{Mn}+")
+private val NON_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]+")

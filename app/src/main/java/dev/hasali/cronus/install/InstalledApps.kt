@@ -30,6 +30,22 @@ class InstalledApps(private val context: Context) {
         .map { get(packageName) }
         .flowOn(Dispatchers.IO)
 
+    /** Emits the version codes of all installed apps by package name. */
+    fun observeVersions(): Flow<Map<String, Long>> = packageChanges()
+        .conflate()
+        .map {
+            context.packageManager.getInstalledPackages(0)
+                .associate { it.packageName to PackageInfoCompat.getLongVersionCode(it) }
+        }
+        .flowOn(Dispatchers.IO)
+
+    fun isSignedBy(packageName: String, sha256: String): Boolean =
+        context.packageManager.hasSigningCertificate(
+            packageName,
+            sha256.hexToByteArray(),
+            PackageManager.CERT_INPUT_SHA256,
+        )
+
     private fun get(packageName: String): InstalledApp? {
         val packageManager = context.packageManager
         val info = try {
@@ -45,11 +61,13 @@ class InstalledApps(private val context: Context) {
         )
     }
 
-    /** Also emits once when collected. */
-    private fun packageChanges(packageName: String): Flow<Unit> = callbackFlow {
+    /** Emits for changes of any app if [packageName] is null. Also emits once when collected. */
+    private fun packageChanges(packageName: String? = null): Flow<Unit> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.data?.schemeSpecificPart == packageName) trySend(Unit)
+                if (packageName == null || intent.data?.schemeSpecificPart == packageName) {
+                    trySend(Unit)
+                }
             }
         }
         val filter = IntentFilter().apply {

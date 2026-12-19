@@ -19,6 +19,8 @@
     <string name="search">Search</string>
     <string name="search_apps">Search apps</string>
     <string name="browse_all">Browse all</string>
+    <string name="updates">Updates</string>
+    <string name="up_to_date">All apps are up to date</string>
     <string name="no_apps_found">No apps found</string>
     <plurals name="app_count">
         <item quantity="one">%1$,d app</item>

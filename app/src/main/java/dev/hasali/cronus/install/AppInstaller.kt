@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -48,7 +50,10 @@ class AppInstaller(
     private val cacheDir: File,
 ) {
     private val packageInstaller = context.packageManager.packageInstaller
-    private val states = MutableStateFlow(emptyMap<String, InstallState>())
+    private val _states = MutableStateFlow(emptyMap<String, InstallState>())
+
+    /** The apps being installed by package name. */
+    val states: StateFlow<Map<String, InstallState>> = _states.asStateFlow()
 
     fun start(packageName: String) {
         setState(packageName, InstallState.Downloading(0))
@@ -62,7 +67,7 @@ class AppInstaller(
     /** Opens the system's uninstall prompt. */
     fun uninstall(packageName: String) {
         // Uninstalling can resolve the failure, such as a conflict with the installed app
-        states.update { if (it[packageName] is InstallState.Failed) it - packageName else it }
+        _states.update { if (it[packageName] is InstallState.Failed) it - packageName else it }
         context.startActivity(
             Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -155,7 +160,7 @@ class AppInstaller(
         )
 
     private fun setState(packageName: String, state: InstallState?) {
-        states.update { if (state == null) it - packageName else it + (packageName to state) }
+        _states.update { if (state == null) it - packageName else it + (packageName to state) }
     }
 }
 

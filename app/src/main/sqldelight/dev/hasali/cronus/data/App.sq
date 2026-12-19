@@ -64,6 +64,7 @@ SELECT
     app.name,
     app.summary,
     app.icon,
+    app.versions,
     repository.name AS repository_name,
     repository.address AS repository_address
 FROM app

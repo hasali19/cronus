@@ -124,6 +124,18 @@ class AppSearchTest {
     }
 
     @Test
+    fun `returns the suggested version of the requested apps`() {
+        insert("org.a", "A", null, versions = """{"v1": ${version(1)}, "v2": ${version(2)}}""")
+        val release = runBlocking {
+            AppStore(database.appQueries).observeReleases(setOf("org.a", "org.unknown")).first()
+        }.single()
+        assertEquals("A", release.app.name)
+        assertEquals("2.0", release.versionName)
+        assertEquals(2L, release.versionCode)
+        assertEquals(listOf("signer2"), release.signers)
+    }
+
+    @Test
     fun `removes deleted apps from the search index`() {
         val other = addRepository()
         insert("org.other", "Other", null, other)
@@ -148,6 +160,18 @@ class AppSearchTest {
         return database.repositoryQueries.selectAll().executeAsList().single { !it.official }.id
     }
 
+    private fun version(code: Long) = """
+        {
+            "added": 1,
+            "file": {"name": "/app.apk", "sha256": "abc", "size": 10},
+            "manifest": {
+                "versionName": "$code.0",
+                "versionCode": $code,
+                "signer": {"sha256": ["signer$code"]}
+            }
+        }
+    """
+
     private fun indexedCount() = driver.executeQuery(
         null,
         "SELECT COUNT(*) FROM app_search",
@@ -164,6 +188,7 @@ class AppSearchTest {
         summary: String?,
         repositoryId: Long = OFFICIAL,
         icon: FileV2? = null,
+        versions: String = "{}",
     ) {
         database.appQueries.insert(
             repository_id = repositoryId,
@@ -173,7 +198,7 @@ class AppSearchTest {
             summary = summary,
             icon = icon?.serialize(),
             metadata = "{}",
-            versions = "{}",
+            versions = versions,
             name_terms = searchTerms(name),
             summary_terms = searchTerms(summary.orEmpty()),
             package_name_terms = searchTerms(packageName),

@@ -19,6 +19,9 @@ fun AppCard(
     onClick: () -> Unit,
     modifier: Modifier,
     transformation: SurfaceTransformation,
+    content: (@Composable () -> Unit)? = app.summary?.let { summary ->
+        { Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    },
 ) {
     TitleCard(
         onClick = onClick,
@@ -31,10 +34,6 @@ fun AppCard(
                 Text(app.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         },
-        content = app.summary?.let { summary ->
-            {
-                Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        },
+        content = content?.let { { it() } },
     )
 }

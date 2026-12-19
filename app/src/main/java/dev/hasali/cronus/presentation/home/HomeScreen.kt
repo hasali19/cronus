@@ -32,20 +32,24 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.material3.touchTargetAwareSize
 import dev.hasali.cronus.R
 import dev.hasali.cronus.data.AppStore
+import dev.hasali.cronus.install.AppUpdates
 import dev.hasali.cronus.presentation.cronusApplication
 import dev.hasali.cronus.presentation.rememberTextInput
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 @Composable
 fun HomeScreen(
     onSearch: (String) -> Unit,
+    onUpdatesClick: () -> Unit,
     onBrowseClick: () -> Unit,
     onRepositoriesClick: () -> Unit,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val appCount by viewModel.appCount.collectAsStateWithLifecycle()
+    val updateCount by viewModel.updateCount.collectAsStateWithLifecycle()
     val hasApps = (appCount ?: 0) > 0
     val openTextInput = rememberTextInput(EditorInfo.IME_ACTION_SEARCH) { _, text ->
         if (text.isNotEmpty()) onSearch(text)
@@ -68,6 +72,22 @@ fun HomeScreen(
                     ) {
                         Icon(painterResource(R.drawable.ic_search), contentDescription = label)
                     }
+                }
+            }
+            if (updateCount > 0) {
+                item {
+                    Button(
+                        onClick = onUpdatesClick,
+                        modifier = Modifier.fillMaxWidth()
+                            .transformedHeight(this, transformationSpec),
+                        transformation = SurfaceTransformation(transformationSpec),
+                        secondaryLabel = {
+                            Text(
+                                pluralStringResource(R.plurals.app_count, updateCount, updateCount)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.updates)) },
+                    )
                 }
             }
             item {
@@ -105,13 +125,20 @@ fun HomeScreen(
     }
 }
 
-class HomeViewModel(appStore: AppStore) : ViewModel() {
+class HomeViewModel(appStore: AppStore, appUpdates: AppUpdates) : ViewModel() {
     val appCount: StateFlow<Long?> = appStore.observeCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val updateCount: StateFlow<Int> = appUpdates.observe()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     companion object {
         val Factory = viewModelFactory {
-            initializer { HomeViewModel(cronusApplication().appStore) }
+            initializer {
+                val application = cronusApplication()
+                HomeViewModel(application.appStore, application.appUpdates)
+            }
         }
     }
 }

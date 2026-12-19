@@ -18,6 +18,7 @@ import dev.hasali.cronus.index.IndexUpdateWorker
 import dev.hasali.cronus.presentation.apps.AppDetailScreen
 import dev.hasali.cronus.presentation.apps.AppDetailViewModel
 import dev.hasali.cronus.presentation.apps.AppListScreen
+import dev.hasali.cronus.presentation.apps.UpdatesScreen
 import dev.hasali.cronus.presentation.home.HomeScreen
 import dev.hasali.cronus.presentation.repos.AddRepositoryScreen
 import dev.hasali.cronus.presentation.repos.RepositoryDetailScreen
@@ -51,6 +52,7 @@ private object Routes {
     const val HOME = "home"
     const val SEARCH = "search/{${SearchViewModel.QUERY}}"
     const val APPS = "apps"
+    const val UPDATES = "updates"
     const val APP_DETAIL = "apps/{${AppDetailViewModel.PACKAGE_NAME}}"
     const val REPOSITORIES = "repositories"
     const val ADD_REPOSITORY = "repositories/add"
@@ -73,6 +75,7 @@ fun CronusApp() {
                 composable(Routes.HOME) {
                     HomeScreen(
                         onSearch = { navController.navigate(Routes.search(it)) },
+                        onUpdatesClick = { navController.navigate(Routes.UPDATES) },
                         onBrowseClick = { navController.navigate(Routes.APPS) },
                         onRepositoriesClick = { navController.navigate(Routes.REPOSITORIES) },
                     )
@@ -82,6 +85,9 @@ fun CronusApp() {
                 }
                 composable(Routes.APPS) {
                     AppListScreen(onAppClick = { navController.navigate(Routes.appDetail(it)) })
+                }
+                composable(Routes.UPDATES) {
+                    UpdatesScreen(onAppClick = { navController.navigate(Routes.appDetail(it)) })
                 }
                 composable(Routes.APP_DETAIL) {
                     AppDetailScreen()
